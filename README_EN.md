@@ -14,19 +14,19 @@
   <a href="./README.md">中文</a> &nbsp; · &nbsp; <a href="./README_EN.md">English</a> &nbsp; · &nbsp; <a href="https://github.com/tisfeng/Easydict">Easydict for macOS</a>
 </p>
 
-> An unofficial Windows port of [tisfeng/Easydict](https://github.com/tisfeng/Easydict).
+> An unofficial Windows port of [tisfeng/Easydict](https://github.com/tisfeng/Easydict) that aims to recreate the translation experience of the macOS app.
 >
-> I started this project because I wanted the experience of using Easydict for macOS in my everyday work on Windows.
-> I used AI coding tools for most of the development. I have limited time for hands-on maintenance, so the features reflect my own needs.
+> I used AI coding tools for most of the development and have limited time for hands-on maintenance. The features reflect my daily needs. This project is for personal use, learning, and sharing ideas.
 >
-> This project is for personal use, learning, and sharing ideas.
-> My thanks to [tisfeng](https://github.com/tisfeng) and everyone who contributed to the original app.
+> Thanks to [tisfeng](https://github.com/tisfeng) and everyone who contributed to the original project.
 
-## Easydict
+## Easydict-for-windows
 
-Come across an unfamiliar word? Select it and hover over the lookup icon to see its definition. If the text is in a picture or a scanned PDF, press `Alt + S` and draw a box around it.
+Easydict-for-windows is a Windows port of [Easydict](https://github.com/tisfeng/Easydict) for dictionary lookup and translation between English and Simplified Chinese.
 
-Easydict translates between English and Simplified Chinese. **Youdao Dictionary** works out of the box. Add **DeepSeek** to compare both translations in the same window.
+The app detects the source language automatically and translates typed text, selections, clipboard content, and screenshots. Dictionary entries and translations from different services appear in the same window.
+
+Youdao Dictionary is enabled by default. DeepSeek requires your own API key.
 
 <p align="center">
   <img src="./docs/images/query.png" width="880" alt="Youdao and DeepSeek translations in light mode and a dictionary entry in dark mode">
@@ -34,37 +34,38 @@ Easydict translates between English and Simplified Chinese. **Youdao Dictionary*
 
 ## Features
 
-- 🖱️ Hover to translate selected text or move away to skip it. Filter selections by language and minimum length.
-- 📸 Translate a screen region or copy the text directly with silent OCR.
-- 📋 Translate text or an image from the clipboard. Optionally translate when you paste into the editor.
-- 🔊 Listen to the original text or its translation using installed Windows voices.
-- 🌗 Follow the system appearance, pin the window, adjust its width, and choose from five text sizes.
+- Translation of typed and selected text
+- Screenshot translation and silent OCR
+- Translation of clipboard text and images
+- Parallel queries across services and streaming responses from DeepSeek
+- Text-to-speech for source text and translations
+- Customizable global shortcuts
+- Selection filters for minimum text length and excluded languages
+- Dark mode, window pinning, and adjustable text size
 
-## Installation
+## System requirements
 
-Requires Windows 10 version 2004 (build 19041) or later on an x64 PC. Extract the portable ZIP and run `Easydict.exe`. The .NET runtime is included. Before upgrading, right-click the tray icon and choose Exit (退出).
+Windows 10 version 2004 (build 19041) or later on an x64 PC. See [Build from source](#build-from-source) for build and run instructions.
 
-The input window opens on first launch. After that, use a shortcut or click the tray icon to bring it back. The Windows interface is currently in Simplified Chinese.
+Text recognition uses the English or Simplified Chinese OCR language pack for Windows. Text-to-speech uses the corresponding Windows voices. The app interface is in Simplified Chinese.
 
-## How to use
+## Usage
 
-| Action | How it works |
+| Action | Instructions |
 | --- | --- |
-| Type to translate | Press `Alt + A`, type, and press `Enter`. Use `Shift + Enter` for a new line. |
-| Look up a selection | Drag to select text or double-click a word. Hover over the lookup icon just below and to the right of the pointer. |
-| Translate a screenshot | Press `Alt + S`, drag to select an area, and release to see the translation. |
-| Silent OCR | Press `Alt + Shift + S` and select an area. The recognized text goes straight to the clipboard without opening the translation window. |
-| Translate from the clipboard | Right-click the tray icon and choose 剪贴板翻译. Text takes priority. If the clipboard has only an image, Easydict reads it with OCR. |
+| Translate typed text | Press `Alt + A` to open the window. Enter text and press `Enter` to translate or `Shift + Enter` for a new line. |
+| Look up a selection | Select text and hover over the lookup icon. |
+| Translate a screenshot | Press `Alt + S` and select a screen region. |
+| Silent OCR | Press `Alt + Shift + S` and select a region to copy the recognized text to the clipboard. |
+| Translate from the clipboard | Right-click the tray icon and select 剪贴板翻译. |
 
-Press `Esc` or right-click to cancel a capture. To proofread the text before translating it, turn off OCR 后自动查询 under Settings → Screenshot (设置 → 截图). Edit the text and press `Enter` when ready.
+Press `Esc` or right-click to cancel a capture. To review recognized text before translation, disable OCR 后自动查询 under Settings → Screenshot (设置 → 截图). Press `Enter` to translate the edited text.
+
+Change the input shortcut under Settings → Translation (设置 → 翻译) and the capture shortcuts under Settings → Screenshot (设置 → 截图). Press Backspace to clear a binding.
 
 <p align="center">
   <img src="./docs/images/settings.png" width="880" alt="Screenshot shortcuts, OCR preferences and the tray menu">
 </p>
-
-**Shortcuts** Open settings from the top-right corner of the window. Under Translation (翻译) or Screenshot (截图), click a shortcut field and press a new key combination. Press Backspace to clear it. Upgrading changes the previous default `Ctrl + Alt + T` to `Alt + A` and keeps other custom input shortcuts.
-
-**Translation services** Youdao Dictionary requires an internet connection and works without an API key. To add DeepSeek, enter your own API key and an available model under Settings → Services (设置 → 服务). Clear the key to turn it off. DeepSeek charges for API usage.
 
 <details>
 <summary>Window controls and keyboard shortcuts</summary>
@@ -83,12 +84,21 @@ Click the pin in the top-left corner to keep the window open. Drag the top edge 
 
 </details>
 
-## Privacy and compatibility
+## Translation services
 
-- **Screenshots and OCR** — Windows OCR reads the image locally. Easydict keeps screenshots in memory and never saves or uploads them. Silent OCR does not contact translation services. If recognition is unavailable, install the English or Simplified Chinese OCR language pack in Windows language settings.
-- **Selections and queries** — Windows UI Automation reads selected text. Showing the lookup icon makes no network request. Submitting a query, hovering over the icon, or triggering automatic translation sends the text to enabled services. Swapping languages or retrying sends it again. In apps that don’t expose selections, try screenshot translation.
-- **Clipboard** — Translating on paste, automatically copying the first translation, and automatically copying OCR text are off by default. Translating on paste submits the entire editor contents. Automatic copying uses the completed result of the first service in the list.
-- **Local data** — Easydict keeps no query history. Windows DPAPI encrypts the API key for your account. Settings are stored in `%LOCALAPPDATA%\Easydict-for-windows\settings.json`. Changes to Youdao’s online dictionary or web translation service may affect results.
+| Service | Type | API key |
+| --- | --- | --- |
+| Youdao Dictionary | Online dictionary and machine translation | Not required |
+| DeepSeek | Large language model translation | Required |
+
+Manage translation services and the DeepSeek model under Settings → Services (设置 → 服务). Clear the API key to disable DeepSeek. DeepSeek charges for API usage.
+
+## Privacy and data security
+
+- Windows OCR recognizes text locally. The app processes screenshots in memory and never saves or uploads them. Silent OCR does not contact translation services.
+- The app reads selections and detects languages locally. Manual and automatic queries send text to the enabled translation services. Swapping languages or retrying sends the text again.
+- Translation on paste, automatic copying of the first translation, and automatic copying of OCR text are off by default. Translation on paste submits the entire contents of the editor.
+- The app keeps no query history. Windows DPAPI encrypts the API key for the current user. Settings are stored in `%LOCALAPPDATA%\Easydict-for-windows\settings.json`.
 
 ## Build from source
 
@@ -100,7 +110,7 @@ dotnet run -c Release --project tests
 dotnet run -c Release --project src/Easydict
 ```
 
-Run `./publish.ps1` to create the portable x64 ZIP. See the [porting notes](./docs/port.md) (in Chinese) for more test options and links to the upstream implementation.
+Run `./publish.ps1` to build a portable x64 ZIP locally. See the [porting notes](./docs/port.md) (in Chinese) for more test options and links to the upstream implementation.
 
 ## Acknowledgments and license
 
