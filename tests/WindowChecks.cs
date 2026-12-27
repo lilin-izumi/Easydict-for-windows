@@ -1,7 +1,5 @@
 using System;
 using System.Diagnostics;
-using System.IO;
-using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -42,7 +40,8 @@ internal static class WindowChecks
             }
             Console.WriteLine($"Passive window: {view.ActualWidth:F1} by {view.ActualHeight:F1} DIP");
             panel.DismissPassive();
-            if (panel.IsVisible) throw new Exception("A passive panel did not dismiss.");
+            if (panel.IsVisible || view.Query.Length != 0 || view.Cards.Children.Count != 0)
+                throw new Exception("A passive panel did not dismiss cleanly.");
             var dialog = new SettingsWindow(options, _ => throw new Exception("Unexpected write"));
             var content = (Border)dialog.Content;
             content.Background = dialog.Background;

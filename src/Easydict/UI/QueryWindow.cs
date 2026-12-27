@@ -96,8 +96,10 @@ internal sealed class QueryWindow : Window
             if (_placing) return;
             var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
             var area = CurrentArea(out var frame);
+            if (area.IsEmpty) return;
             var left = side == HorizontalAlignment.Left;
             double room = left ? frame.Right - area.Left : area.Right - frame.Left;
+            if (room <= 0) return;
             double width = Math.Clamp(frame.Width + e.HorizontalChange * scale * (left ? -1 : 1),
                                       Math.Min(360 * scale, room), room);
             _width = width / scale;
@@ -112,6 +114,7 @@ internal sealed class QueryWindow : Window
 
     internal void Open(string? selected = null)
     {
+        Rect? intended = null;
         bool keep = _pinned && IsVisible;
         Surface.Editor.Text = selected ?? "";
         _session.Cancel();
@@ -127,6 +130,7 @@ internal sealed class QueryWindow : Window
             Surface.Editor.MaxHeight = Math.Max(65, area.Height / scale * .3);
             var width = Math.Min(Math.Round(_width * scale), area.Width);
             var frame = _layout.Place(area, cursor, width, DesiredHeight(width, scale), _getSettings().FollowMouse);
+            intended = frame;
             Move(frame, scale);
         }
         // Unlike typing, hovering must preserve the selection in the source program.
@@ -139,6 +143,12 @@ internal sealed class QueryWindow : Window
         }
         Topmost = true;
         if (!IsVisible) Show();
+        // When the panel changes monitors WPF can apply WM_DPICHANGED during Show.
+        if (intended is Rect target)
+        {
+            CurrentArea(out var actual);
+            if (actual != target) Move(target, VisualTreeHelper.GetDpi(this).DpiScaleX);
+        }
         if (selected == null)
         {
             EndPassive();
@@ -162,12 +172,21 @@ internal sealed class QueryWindow : Window
         if (_passive && IsVisible && !_pinned && !DialogOpen) Dismiss();
     }
 
+    internal void ResetResults()
+    {
+        _session.Cancel();
+        Surface.Cards.Children.Clear();
+        Schedule(false);
+    }
+
     internal void Dismiss()
     {
         EndPassive();
         _refresh.Stop();
         _session.Cancel();
         Hide();
+        Surface.Editor.Clear();
+        Surface.Cards.Children.Clear();
     }
 
     private void TogglePin()

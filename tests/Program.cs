@@ -8,6 +8,23 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // Exercise startup, tray creation, the registered hotkey and shutdown without
+        // sending keystrokes or accessing any other application's controls.
+        if (Array.IndexOf(args, "--background") >= 0)
+        {
+            var desktop = new App();
+            desktop.InitializeComponent();
+            desktop.Startup += (_, _) => desktop.Dispatcher.InvokeAsync(() =>
+            {
+                var panel = (UI.QueryWindow)desktop.MainWindow;
+                if (panel == null || panel.IsVisible) throw new Exception("Background launch failed");
+                panel.Exiting = true;
+                desktop.Shutdown();
+            });
+            desktop.Run();
+            Console.WriteLine("Background startup and shutdown passed");
+            return;
+        }
         LayoutChecks.Run();
         TranslationChecks.Run();
         SettingsChecks.Run();

@@ -34,7 +34,12 @@ public partial class App : Application
             (_,_) => Dispatcher.InvokeAsync(OpenInput), null, Timeout.Infinite, false);
 
         try { _settings = Settings.Load(); }
-        catch { _settingsDamaged = true; }
+        catch
+        {
+            // A previous install may have explicitly opted out of a provider.
+            _settingsDamaged = true;
+            _settings = new Settings { SelectionEnabled = false, YoudaoEnabled = false };
+        }
         Theme.Apply(_settings.Theme);
         _panel = new QueryWindow(() => _settings, OpenSettings, Read);
         MainWindow = _panel;
@@ -45,7 +50,7 @@ public partial class App : Application
                 try { _settings.Save(); } catch { Notify("窗口宽度未能保存"); }
         };
         SetUpTray();
-        if (_settingsDamaged) Notify("设置读取失败，本次使用默认值");
+        if (_settingsDamaged) Notify("设置读取失败，请重新选择翻译服务");
         _hotkey = new Hotkey(() =>
         {
             if (_dialog != null) return;
@@ -71,7 +76,7 @@ public partial class App : Application
             _panel.Exiting = true;
             Shutdown();
         }));
-        using var resource = GetResourceStream(new Uri("pack://application:,,,/Resources/App.ico")).Stream;
+        using var resource = GetResourceStream(new Uri("pack://application:,,,/Easydict;component/Resources/App.ico")).Stream;
         _tray = new Forms.NotifyIcon
         {
             Icon = new System.Drawing.Icon(resource, 32, 32), Text = "Easydict",
@@ -109,6 +114,12 @@ public partial class App : Application
     private void OpenInput()
     {
         if (_dialog != null) _dialog.Activate();
+        else if (_settingsDamaged) OpenSettings();
+        else if (_panel.IsVisible && _panel.IsActive)
+        {
+            _panel.Surface.Editor.Focus();
+            _panel.Surface.Editor.SelectAll();
+        }
         else _panel.Open();
     }
 
@@ -148,6 +159,9 @@ public partial class App : Application
                 try { _settings.ApplyStartup(); } catch { }
             throw new InvalidOperationException("无法保存设置，请检查快捷键和系统权限");
         }
+        if (_settings.ApiKey != next.ApiKey || _settings.Model != next.Model ||
+            _settings.YoudaoEnabled != next.YoudaoEnabled) _panel.ResetResults();
+        if (_settings.SelectionEnabled && !next.SelectionEnabled) _panel.DismissPassive();
         _settingsDamaged = false;
         _settings = next;
         Theme.Apply(next.Theme);

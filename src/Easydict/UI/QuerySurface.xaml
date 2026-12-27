@@ -26,7 +26,7 @@
                                        Foreground="{DynamicResource Faint}"/>
                                 <TextBox x:Name="Editor" MinHeight="65" MaxHeight="240" Padding="9,7,9,5"
                                      Style="{StaticResource FlatText}" VerticalScrollBarVisibility="Auto"
-                                     AcceptsReturn="True" AcceptsTab="False" TextChanged="Edited"
+                                     AcceptsReturn="True" AcceptsTab="False" IsUndoEnabled="False" TextChanged="Edited"
                                      PreviewKeyDown="EditorKey" AutomationProperties.Name="输入翻译"/>
                             </Grid>
                             <DockPanel Margin="6,0,4,0" Height="32" LastChildFill="False">
