@@ -1,17 +1,38 @@
 # 移植记录
 
-基准为 [tisfeng/Easydict 2.31.0 预发布版](https://github.com/tisfeng/Easydict/tree/9522647520b39223de0f9be697c055a6679409a5/Easydict)。这个版本将查询流程迁入 Swift，便于逐项追踪。路径均相对上游 Easydict/。Windows 实现于 2026-12-27 开始，使用 .NET 10 和 WPF。
+参照 [tisfeng/Easydict 2.31.0 预发布版](https://github.com/tisfeng/Easydict/tree/9522647520b39223de0f9be697c055a6679409a5/Easydict)，固定在 `9522647520b39223de0f9be697c055a6679409a5`。该版本用 Swift 重构了查询窗口。Windows 移植始于 2026-12-27。下表中的路径分别相对上游 `Easydict/` 及本仓库 `src/Easydict/`。
 
-| 上游源码 | Windows 移植要点 |
+| 上游源码 | Windows 文件 | 移植取舍 |
+| --- | --- | --- |
+| View/Query/Window/QueryWindow.swift、QueryWindowManager.swift | UI/QueryWindow.cs、App.xaml.cs | 输入与悬停共用浮窗。悬停查看保留原应用焦点，用户点击后才激活。未固定时点击外部收起。 |
+| View/Query/Window/QueryWindowMetrics.swift、QueryWindowLayout.swift | UI/QueryWindow.cs | Windows 用 420 DIP 初始宽度，取代按主屏宽度反比换算。最小宽 360，侧边拖动调宽。输入区至少 65，操作条高 32。 |
+| View/Query/Window/QueryWindowPlacement.swift、QueryWindowStreamingGrowth.swift | Layout/PanelLayout.cs | Windows 采用左上角坐标。整批结果按溢出量上移，流式按屏幕工作区 40%、70% 两档。拖动或钉住后保持顶边。 |
+| View/Query/Controls/QueryTitleBar.swift、LanguageBarView.swift | UI/QuerySurface.xaml、UI/Controls.xaml | 保留图钉和设置入口。两侧语向居中。Windows 用矢量旗帜替代地区 emoji。 |
+| View/Query/QueryTable.swift、Input/QueryInputToolbar.swift | UI/QuerySurface.xaml | 左右各 10，纵向间距 7，语言栏高 35，卡片半径 8。 |
+| View/Query/Results/ResultCardView.swift、ResultRowState.swift、Controls/LoadingDotsView.swift | UI/ResultCard.xaml、UI/LoadingDots.cs | 标题高 28，加载时五点依次脉动，折叠和等待阶段均不预留正文。 |
+| View/Query/Session/QuerySession.swift | UI/QuerySession.cs | 同步发起两路请求，独立显示、重试和折叠。换词、收起、切换服务时取消旧请求并丢弃迟到的结果。 |
+| View/Appearance/QueryColors.swift、App/Localizable.xcstrings | UI/Theme.cs、Preferences/SettingsWindow.xaml | 采用原版配色和中文术语。按本版范围合并相关设置。 |
+| View/Window/PopButtonWindow.swift、Feature/Selection | Selection/ | 不抢焦点的 23 × 23 DIP 角标，右移 18、下移 12。只使用系统公开选区，忽略密码框、空选区及超过 16,384 个 UTF-16 单元的选区。 |
+| Query/Language/TranslationLanguage.swift | UI/QuerySurface.xaml.cs | 仅实现中英双向，按字符比例推断，混合文本可手动纠正。 |
+| Service/Providers/Youdao | Translation/Youdao.cs | 短词先查有道线上词典，未命中或长句使用有道移动网页表单，按段分批。没有复用上游凭据。 |
+| Service/Providers/DeepSeek、Service/Streaming/Prompt/StreamService+Prompt.swift | Translation/DeepSeek.cs | 仅调用 DeepSeek 官方接口，按 80 ms 节流展示流式译文。 |
+
+## 验证
+
+默认的 `dotnet run -c Release --project tests` 离线检查位置、选区、词典数据、流式分片、断流、设置加密及界面布局。可在命令末尾加 `--` 和以下选项。桌面测试需在未运行本应用时单独执行。
+
+| 选项 | 作用 |
 | --- | --- |
-| View/Query/Window/QueryWindow.swift、QueryWindowManager.swift | 同一浮窗承载输入和划词，失焦收起，支持固定。 |
-| View/Query/Window/QueryWindowMetrics.swift、QueryWindowLayout.swift | 单列窗口和内容测高。以 420 DIP 为基准，最小宽 360，用户可以调宽。 |
-| View/Query/Window/QueryWindowPlacement.swift、QueryWindowStreamingGrowth.swift | 右上角或鼠标附近，整批按需上移，流式分 40%、70% 两档，拖动或钉住后保持顶边。 |
-| View/Query/Controls/QueryTitleBar.swift、LanguageBarView.swift | 顶部固定按钮及快捷入口，语言和交换按钮分区居中。 |
-| View/Query/QueryTable.swift、Input/QueryInputToolbar.swift | 外侧各 10，纵向 7，语言栏 35，角半径 8，沿用图标按钮间距。 |
-| View/Query/Results/ResultCardView.swift、ResultRowState.swift | 标题 28，折叠及等待时不保留正文空位。 |
-| QueryColors.swift、Localizable.xcstrings | 直接依据浅深色值和中文文案。图形、字体采用 Windows 可用资源。 |
-| View/Window/PopButtonWindow.swift | 23 × 23 的不激活角标，悬停触发。 |
-| Service/Providers/Youdao、Service/Providers/DeepSeek | 核对词典、整句、翻译提示与流式响应。独立接入，不复用上游凭据。 |
+| `--render` | 用固定样例渲染深浅色、窄窗口和多服务卡片到 artifacts/ |
+| `--window` | 在真实 WPF 窗口检查尺寸、被动显示、关闭与设置页 |
+| `--input` | 短暂获取焦点，验证默认热键注册、重新绑定、输入、Enter、Esc |
+| `--background` | 验证后台启动与关闭。临时创建托盘图标并注册系统事件 |
+| `--online` | 用固定样例 good 和 This is a short sentence. 访问有道，检查窗口结果及尺寸。无需私人密钥 |
 
-原项目 [Easydict](https://github.com/tisfeng/Easydict) 由 tisfeng 和贡献者开发，源文件包括 Copyright © 2022–2026 izual 等署名。其早期版本基于 [Bob](https://github.com/1xiaocainiao/Bob)。本仓库保留上游 GPL-3.0，Windows 移植及修改按同一许可提供。
+还需在真实浏览器、PDF 阅读器及多台不同 DPI 显示器上扩展兼容性验证。DeepSeek 需要用户自己的有效密钥才能完成真实计费请求测试。
+
+## 归属
+
+原项目 [Easydict](https://github.com/tisfeng/Easydict) 由 tisfeng 和贡献者开发，源文件包括 Copyright © 2022–2026 izual 等署名。早期版本基于 [Bob](https://github.com/1xiaocainiao/Bob)。本仓库的 Windows 移植和修改按 [GPL-3.0](../LICENSE) 提供。
+
+Resources/App.ico 从上游 App/Assets.xcassets/blue-white-icon.imageset 转换。Youdao.png、DeepSeek.png 来自同一目录下 service-icon 的对应图集。品牌标识权归各自权利人，使用仅为识别相应服务。
