@@ -2,6 +2,8 @@ using System;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using Easydict.Platform;
 using Easydict.Preferences;
@@ -56,6 +58,38 @@ internal static class WindowChecks
             panel.Exiting = true;
             panel.Close();
         }
+    }
+
+    // Opt in: this briefly requests keyboard focus in the test process.
+    public static void Input()
+    {
+        var panel = new QueryWindow(() => new Settings { YoudaoEnabled = false }, () => { }, _ => { }) { Opacity = 0 };
+        using var hotkey = new Hotkey(() => panel.Open());
+        try
+        {
+            hotkey.Register("Ctrl+Alt+T");
+            hotkey.Register("Ctrl+Alt+Shift+F19");
+            panel.Open("example");
+            Pump(70);
+            panel.Open();
+            Pump(150);
+            var view = panel.Surface;
+            if (!view.Editor.IsKeyboardFocusWithin || view.Query != "")
+                throw new Exception("Editor was not ready to type");
+            var input = PresentationSource.FromVisual(view.Editor)!;
+            void KeyDown(Key key) => view.Editor.RaiseEvent(
+                new KeyEventArgs(Keyboard.PrimaryDevice, input, Environment.TickCount, key)
+                { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            var submitted = false;
+            view.Submit += () => submitted = true;
+            view.Editor.Text = "example";
+            KeyDown(Key.Enter);
+            if (!submitted) throw new Exception("Enter did not submit");
+            KeyDown(Key.Escape);
+            if (panel.IsVisible) throw new Exception("Escape did not dismiss");
+            Console.WriteLine("Hotkey registration, hover to input focus, Enter and Escape passed");
+        }
+        finally { panel.Exiting = true; panel.Close(); }
     }
 
     private static void WaitResult(QuerySurface surface)

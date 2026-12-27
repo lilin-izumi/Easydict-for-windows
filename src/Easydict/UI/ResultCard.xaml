@@ -15,8 +15,7 @@
                     <ui:IconButton x:Name="RetryButton" DockPanel.Dock="Right" Icon="retry" Hint="重新查询" Click="RetryClick"/>
                     <Image x:Name="Mark" Width="16" Height="16" Margin="0,0,5,0" RenderOptions.BitmapScalingMode="HighQuality"/>
                     <TextBlock x:Name="Title" FontSize="13" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="Busy" DockPanel.Dock="Right" Text="•••" Foreground="#F5952C"
-                               VerticalAlignment="Center" Margin="3,0" Visibility="Collapsed"/>
+                    <ui:LoadingDots x:Name="Busy" DockPanel.Dock="Right" Margin="3,0" Visibility="Collapsed"/>
                     <Border x:Name="Badge" Background="{DynamicResource Chip}" Margin="5,0,0,0" CornerRadius="5"
                             Padding="5,1" HorizontalAlignment="Left" VerticalAlignment="Center">
                         <TextBlock x:Name="Model" FontSize="11" TextTrimming="CharacterEllipsis"/>

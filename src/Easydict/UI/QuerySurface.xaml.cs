@@ -42,10 +42,26 @@ public partial class QuerySurface : UserControl
         Chip.Visibility = empty || _source != null ? Visibility.Collapsed : Visibility.Visible;
         var (from, to) = Direction;
         Detected.Text = Languages.Name(from);
-        From.Content = "▾  " + (_source != null ? Languages.Name(from) : "自动检测") +
-            (empty && _source == null ? "" : "  " + Languages.Flag(from));
-        To.Content = "▾  " + (_target != null ? Languages.Name(to) : "自动选择") +
-            (empty && _target == null ? "" : "  " + Languages.Flag(to));
+        SetLanguage(From, _source != null ? Languages.Name(from) : "自动检测", empty && _source == null ? null : from);
+        SetLanguage(To, _target != null ? Languages.Name(to) : "自动选择", empty && _target == null ? null : to);
+    }
+
+    private void SetLanguage(Button button, string label, string? code)
+    {
+        var accessibleName = code == null ? label : label + " " + Languages.Name(code);
+        if (button.Tag as string == accessibleName) return;
+        button.Tag = accessibleName;
+        button.ToolTip = accessibleName;
+        System.Windows.Automation.AutomationProperties.SetName(button, accessibleName);
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(new TextBlock { Text = "▾  " + label });
+        if (code != null)
+        {
+            var flag = new Image { Width = 16, Height = 11, Margin = new Thickness(6,0,0,0) };
+            flag.SetResourceReference(Image.SourceProperty, code == "en" ? "EnglishFlag" : "ChineseFlag");
+            row.Children.Add(flag);
+        }
+        button.Content = row;
     }
 
     private void EditorKey(object sender, KeyEventArgs e)
@@ -118,5 +134,4 @@ internal static class Languages
 
     private static string Other(string lang) => lang == "en" ? "zh-CN" : "en";
     internal static string Name(string code) => code == "en" ? "英语" : "简体中文";
-    internal static string Flag(string code) => code == "en" ? "EN" : "中";
 }

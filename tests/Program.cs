@@ -36,6 +36,7 @@ internal static class Program
         Console.WriteLine("Query surface checks passed");
         bool live = Array.IndexOf(args, "--online") >= 0;
         if (live || Array.IndexOf(args, "--window") >= 0) WindowChecks.Run(live);
+        if (Array.IndexOf(args, "--input") >= 0) WindowChecks.Input();
         app.Shutdown();
     }
 }
