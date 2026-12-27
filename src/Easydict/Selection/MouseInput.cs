@@ -1,0 +1,144 @@
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Threading;
+
+namespace Easydict.Selection;
+
+/// <summary>Receive mouse button notifications without intercepting or delaying other applications' input.</summary>
+internal sealed class MouseInput : IDisposable
+{
+    internal enum Button { Down, Up, Dismiss }
+
+    private readonly HwndSource _sink;
+    private readonly Action<Button, Point, long> _onButton;
+    private const uint InputSink = 0x100, Remove = 1;
+    private static readonly uint PacketSize = (uint)Marshal.SizeOf<MousePacket>();
+    private static readonly uint HeaderSize = (uint)Marshal.SizeOf<Header>();
+
+    internal MouseInput(Action<Button, Point, long> onButton)
+    {
+        _onButton = onButton;
+        _sink = new HwndSource(new HwndSourceParameters("Selection")
+        {
+            ParentWindow = new nint(-3), // HWND_MESSAGE
+            WindowStyle = 0
+        });
+        _sink.AddHook(OnMessage);
+        if (!RegisterRawInputDevices(new Device(InputSink, _sink.Handle), 1, (uint)Marshal.SizeOf<Device>()))
+        {
+            var error = Marshal.GetLastWin32Error();
+            _sink.Dispose();
+            throw new Win32Exception(error);
+        }
+    }
+
+    private nint OnMessage(nint window, int message, nint wParam, nint lParam, ref bool handled)
+    {
+        const int WmInput = 0xFF;
+        const uint RidInput = 0x10000003;
+        if (message != WmInput) return 0;
+        uint size = PacketSize;
+        if (GetRawInputData(lParam, RidInput, out var data, ref size, HeaderSize) == uint.MaxValue ||
+            data.Header.Type != 0 || data.Buttons == 0) return 0;
+        // Avoid changing window visibility reentrantly in the raw input handler.
+        DispatchButtons(data.Buttons, Cursor, Environment.TickCount64);
+        return 0;
+    }
+
+    private void DispatchButtons(ushort buttons, Point point, long time)
+    {
+        // Raw input reports the physical button even for left-handed users.
+        var swapped = GetSystemMetrics(23) != 0;
+        var down = swapped ? 4 : 1;
+        var up = swapped ? 8 : 2;
+        _sink.Dispatcher.InvokeAsync(() =>
+        {
+            if ((buttons & down) != 0) _onButton(Button.Down, point, time);
+            if ((buttons & up) != 0) _onButton(Button.Up, point, time);
+            if ((buttons & ~(down | up)) != 0) _onButton(Button.Dismiss, point, time);
+        }, DispatcherPriority.Input);
+    }
+
+    internal static Point Cursor => GetCursorPos(out var p) ? new Point(p.X, p.Y) : new Point(double.NaN, double.NaN);
+    internal static nint Foreground => GetForegroundWindow();
+    internal static uint DoubleClickTime => GetDoubleClickTime();
+
+    internal static nint ExternalWindowAt(Point point)
+    {
+        var root = GetAncestor(WindowFromPoint(new PixelPoint(point)), 2); // GA_ROOT
+        GetWindowThreadProcessId(root, out var pid);
+        return pid == 0 || pid == Environment.ProcessId ? 0 : root;
+    }
+
+    internal static double ScaleAt(Point point) =>
+        GetDpiForMonitor(MonitorFromPoint(new PixelPoint(point), 2), 0, out var dpi, out _) == 0 ? dpi / 96.0 : 1;
+
+    internal static Rect WorkAreaAt(Point point)
+    {
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfo(MonitorFromPoint(new PixelPoint(point), 2), ref info)) return Rect.Empty;
+        return new Rect(info.Left, info.Top, info.Right - info.Left, info.Bottom - info.Top);
+    }
+
+    public void Dispose()
+    {
+        RegisterRawInputDevices(new Device(Remove, 0), 1, (uint)Marshal.SizeOf<Device>());
+        _sink.RemoveHook(OnMessage);
+        _sink.Dispose();
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Device(uint flags, nint target)
+    {
+        public ushort UsagePage = 1, Usage = 2; // Generic Desktop / Mouse
+        public uint Flags = flags;
+        public nint Target = target;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Header
+    {
+        public uint Type, Size;
+        public nint Device, WParam;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MousePacket
+    {
+        public Header Header;
+        public uint FlagsAndPadding;
+        public ushort Buttons, ButtonData;
+        public uint RawButtons;
+        public int LastX, LastY;
+        public uint Extra;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PixelPoint(Point point)
+    {
+        public int X = (int)point.X, Y = (int)point.Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        public int Size, MonitorLeft, MonitorTop, MonitorRight, MonitorBottom;
+        public int Left, Top, Right, Bottom, Flags;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool RegisterRawInputDevices(in Device device, uint count, uint size);
+    [DllImport("user32.dll")] private static extern uint GetRawInputData(nint handle, uint command, out MousePacket input, ref uint size, uint header);
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out PixelPoint point);
+    [DllImport("user32.dll")] private static extern uint GetDoubleClickTime();
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern nint GetAncestor(nint window, uint flags);
+    [DllImport("user32.dll")] private static extern nint WindowFromPoint(PixelPoint point);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out uint pid);
+    [DllImport("user32.dll")] private static extern nint MonitorFromPoint(PixelPoint point, uint flags);
+    [DllImport("user32.dll")] private static extern bool GetMonitorInfo(nint monitor, ref MonitorInfo info);
+    [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(nint monitor, int type, out uint x, out uint y);
+}

@@ -12,7 +12,8 @@ internal static class Program
         TranslationChecks.Run();
         SettingsChecks.Run();
         Console.WriteLine("Translation and encrypted settings checks passed");
-        Console.WriteLine("Layout checks passed");
+        SelectionChecks.Run();
+        Console.WriteLine("Layout and selection checks passed");
         var app = new Application();
         SurfaceChecks.Run(Array.IndexOf(args, "--render") >= 0);
         Console.WriteLine("Query surface checks passed");
