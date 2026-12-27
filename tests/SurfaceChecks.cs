@@ -1,0 +1,64 @@
+using System;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Easydict.UI;
+
+namespace Easydict.Tests;
+
+internal static class SurfaceChecks
+{
+    internal static void Run(bool render)
+    {
+        foreach (var theme in new[] { "Light", "Dark" })
+        {
+            Theme.Apply(theme);
+            var view = new QuerySurface();
+            double empty = Measure(view, 420);
+            if (empty < 165 || empty > 200) throw new Exception($"Unexpected empty panel height {empty}");
+            if (render) Capture(view, "Input-" + theme);
+            view.Editor.Text = "Let life be beautiful like summer flowers and death like autumn leaves.";
+            if (view.Direction != ("en", "zh-CN")) throw new Exception("English detection");
+            var dictionary = new ResultCard("有道词典", "Youdao");
+            var model = new ResultCard("DeepSeek", "DeepSeek", "deepseek-flash");
+            view.Cards.Children.Add(dictionary);
+            view.Cards.Children.Add(model);
+            double pending = Measure(view, 420);
+            if (Math.Abs(pending - empty - 70) > 1) throw new Exception("Pending card reserved space");
+            dictionary.Display("让生命像夏花一样美丽，让死亡像秋叶一样静美。");
+            model.Display("生如夏花之绚烂，死如秋叶之静美。");
+            var complete = Measure(view, 420);
+            if (complete < pending + 100) throw new Exception("Result content clipped");
+            if (render) Capture(view, "Query-" + theme);
+            view.Editor.Text = "你好，世界";
+            if (view.Direction != ("zh-CN","en") || view.Cards.Children.Count != 0) throw new Exception("Stale results");
+            view.Editor.Text = "good";
+            dictionary.Display("adj. 好的，令人满意的\nn. 益处，好处", "good", "英 /ɡʊd/    美 /ɡʊd/");
+            view.Cards.Children.Add(dictionary);
+            Measure(view, 360);
+            if (render) Capture(view, "Word-" + theme);
+        }
+    }
+
+    private static double Measure(FrameworkElement view, double width)
+    {
+        view.Measure(new Size(width, double.PositiveInfinity));
+        view.Arrange(new Rect(0, 0, width, view.DesiredSize.Height));
+        view.UpdateLayout();
+        return view.ActualHeight;
+    }
+
+    internal static void Capture(FrameworkElement view, string label)
+    {
+        const double scale = 1.5;
+        var output = new RenderTargetBitmap((int)Math.Ceiling(view.ActualWidth * scale),
+            (int)Math.Ceiling(view.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        output.Render(view);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(output));
+        Directory.CreateDirectory("artifacts");
+        using var file = File.Create(Path.Combine("artifacts", label + ".png"));
+        encoder.Save(file);
+    }
+}

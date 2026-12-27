@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Easydict/Easydict.csproj"/>
+  <Project Path="tests/Easydict.Tests.csproj"/>
+</Solution>

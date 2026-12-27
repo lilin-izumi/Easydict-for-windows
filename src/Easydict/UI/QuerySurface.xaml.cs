@@ -1,0 +1,122 @@
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+
+namespace Easydict.UI;
+
+// Port of QueryTable, QueryInputView and LanguageBarView, Easydict 2.31.0.
+public partial class QuerySurface : UserControl
+{
+    internal event Action? Submit;
+    internal event Action? TextEdited;
+    internal event Action<string>? Speak;
+    private string? _source, _target;
+    private bool _reversed;
+
+    public QuerySurface()
+    {
+        InitializeComponent();
+        UpdateEditorState();
+    }
+
+    internal string Query => Editor.Text.Trim();
+    internal (string Source, string Target) Direction => Languages.Resolve(Query, _source, _target, _reversed);
+
+    private void Edited(object sender, TextChangedEventArgs e)
+    {
+        if (!IsInitialized) return;
+        _reversed = false;
+        UpdateEditorState();
+        Cards.Children.Clear();
+        TextEdited?.Invoke();
+    }
+
+    private void UpdateEditorState()
+    {
+        bool empty = string.IsNullOrWhiteSpace(Editor.Text);
+        Placeholder.Visibility = Editor.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Clear.Visibility = Editor.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        Read.IsEnabled = Copy.IsEnabled = !empty;
+        Chip.Visibility = empty || _source != null ? Visibility.Collapsed : Visibility.Visible;
+        var (from, to) = Direction;
+        Detected.Text = Languages.Name(from);
+        From.Content = "▾  " + (_source != null ? Languages.Name(from) : "自动检测") +
+            (empty && _source == null ? "" : "  " + Languages.Flag(from));
+        To.Content = "▾  " + (_target != null ? Languages.Name(to) : "自动选择") +
+            (empty && _target == null ? "" : "  " + Languages.Flag(to));
+    }
+
+    private void EditorKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) return;
+        e.Handled = true;
+        if (Query.Length != 0) Submit?.Invoke();
+    }
+
+    private void ClearClick(object sender, RoutedEventArgs e) { Editor.Clear(); Editor.Focus(); }
+    private void ReadClick(object sender, RoutedEventArgs e) => Speak?.Invoke(Query);
+    private void CopyClick(object sender, RoutedEventArgs e) => TextActions.Copy(Copy, Editor.Text);
+
+    private void ShowOptions(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        bool source = button == From;
+        var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Bottom };
+        foreach (string? value in new string?[] { null, "en", "zh-CN" })
+        {
+            var item = new MenuItem
+            {
+                Header = value == null ? (source ? "自动检测" : "自动选择") : Languages.Name(value),
+                IsChecked = (source ? _source : _target) == value
+            };
+            item.Click += (_, _) =>
+            {
+                if (source) { _source = value; if (_target == value) _target = null; }
+                else { _target = value; if (_source == value) _source = null; }
+                _reversed = false;
+                RefreshDirection();
+            };
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
+    internal void Swap(object? sender, RoutedEventArgs? e)
+    {
+        if (_source == null && _target == null) _reversed = !_reversed;
+        else (_source, _target) = (_target, _source);
+        RefreshDirection();
+    }
+
+    private void RefreshDirection()
+    {
+        UpdateEditorState();
+        if (Query.Length != 0) Submit?.Invoke();
+    }
+}
+
+internal static class Languages
+{
+    internal static (string, string) Resolve(string text, string? from, string? to, bool reverse)
+    {
+        if (from == null && to != null) from = Other(to);
+        if (from == null)
+        {
+            int chinese = 0, latin = 0;
+            foreach (var c in text)
+            {
+                if (c is >= '\u3400' and <= '\u9fff') chinese++;
+                else if (char.IsAsciiLetter(c)) latin++;
+            }
+            from = chinese > 0 && chinese * 3 >= latin ? "zh-CN" : "en";
+        }
+        to ??= Other(from);
+        return reverse ? (to, from) : (from, to);
+    }
+
+    private static string Other(string lang) => lang == "en" ? "zh-CN" : "en";
+    internal static string Name(string code) => code == "en" ? "英语" : "简体中文";
+    internal static string Flag(string code) => code == "en" ? "EN" : "中";
+}
