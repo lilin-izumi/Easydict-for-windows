@@ -56,6 +56,9 @@ internal static class TrayMenuChecks
         foreach (double scale in new[] { 1, 1.25, 1.5, 2 })
         {
             var area = new Rect(-1920, -540, 1920, 1032);
+            var inside = new Point(-340, 220);
+            if (TrayMenu.Position(inside, area, size, scale).Bottom > inside.Y - 11 * scale)
+                throw new Exception("The tray menu shadow covers the icon");
             foreach (var cursor in new[] { area.TopLeft, area.TopRight, area.BottomLeft, area.BottomRight,
                                             new Point(-120, area.Bottom + 40) })
             {

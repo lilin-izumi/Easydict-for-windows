@@ -59,10 +59,12 @@ internal sealed partial class TrayMenu : Window
     internal static Rect Position(Point cursor, Rect area, Size card, double scale)
     {
         double gap = Math.Min(Math.Round(5 * scale), Math.Min(area.Width, area.Height) / 2);
+        // The lower shadow should not intercept clicks on an icon in the overflow flyout.
+        double cursorGap = Math.Round(12 * scale);
         double width = Math.Min(Math.Round(card.Width * scale), area.Width - 2 * gap);
         double height = Math.Min(Math.Round(card.Height * scale), area.Height - 2 * gap);
         double x = cursor.X > area.Left + area.Width / 2 ? cursor.X - width : cursor.X;
-        double y = cursor.Y > area.Top + area.Height / 2 ? cursor.Y - height - gap : cursor.Y + gap;
+        double y = cursor.Y > area.Top + area.Height / 2 ? cursor.Y - height - cursorGap : cursor.Y + cursorGap;
         return new Rect(Math.Clamp(x, area.Left + gap, area.Right - width - gap),
             Math.Clamp(y, area.Top + gap, area.Bottom - height - gap), width, height);
     }
