@@ -16,11 +16,16 @@ public static class SettingsChecks
             var defaults = Settings.LoadFrom(path);
             if (defaults != new Settings() || File.Exists(path))
                 throw new InvalidOperationException("Missing file did not return clean defaults.");
+            if (defaults.MinSelectionLength != 1 || defaults.ExcludeChinese || defaults.ExcludeEnglish ||
+                defaults.FontSizeIndex != 0 || defaults.AutoCopyFirst || defaults.AutoQueryPastedText)
+                throw new InvalidOperationException("New preferences changed the default query behavior.");
 
             var settings = defaults with
             {
                 ApiKey = Guid.NewGuid().ToString("N"), Model = "test-model", Hotkey = "Alt+T",
                 SelectionEnabled = false, Theme = "Dark", PanelWidth = 512.5,
+                MinSelectionLength = 17, ExcludeChinese = true, ExcludeEnglish = true,
+                FontSizeIndex = 3, AutoCopyFirst = true, AutoQueryPastedText = true,
                 StartAtLogin = true, FollowMouse = true, YoudaoEnabled = false
             };
             // Only persist to the isolated file. Do not call ApplyStartup here.
@@ -39,9 +44,20 @@ public static class SettingsChecks
             if (File.ReadAllText(path).Contains("ProtectedApiKey") || Settings.LoadFrom(path) != defaults)
                 throw new InvalidOperationException("Clearing the API key failed.");
 
-            File.WriteAllText(path, """{"Theme":"Light"}""");
-            if (Settings.LoadFrom(path) != (defaults with { Theme = "Light" }))
-                throw new InvalidOperationException("Missing fields should retain defaults.");
+            File.WriteAllText(path, """{"Theme":"Light","SelectionEnabled":false,"YoudaoEnabled":false}""");
+            var legacy = defaults with { Theme = "Light", SelectionEnabled = false, YoudaoEnabled = false };
+            if (Settings.LoadFrom(path) != legacy)
+                throw new InvalidOperationException("Legacy settings did not retain preferences and new defaults.");
+
+            if ((defaults with { FontSizeIndex = -1 }).FontSizeIndex != 0 ||
+                (defaults with { FontSizeIndex = 5 }).FontSizeIndex != 4)
+                throw new InvalidOperationException("Invalid font scale.");
+            File.WriteAllText(path, """{"MinSelectionLength":-1}""");
+            if (Settings.LoadFrom(path).MinSelectionLength != 1)
+                throw new InvalidOperationException("Negative selection length was not clamped.");
+            File.WriteAllText(path, """{"MinSelectionLength":999}""");
+            if (Settings.LoadFrom(path).MinSelectionLength != 50)
+                throw new InvalidOperationException("Excessive selection length was not clamped.");
         }
         finally
         {

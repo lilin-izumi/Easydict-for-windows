@@ -2,9 +2,11 @@
 // Feature/Selection/{AutoSelection,EventMonitor,PopButtonController}.swift
 // View/Query/Window/QuerySelection.swift
 using System;
+using System.Globalization;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
+using Easydict.Preferences;
 
 namespace Easydict.Selection;
 
@@ -12,6 +14,7 @@ namespace Easydict.Selection;
 public sealed class SelectionMonitor : IDisposable
 {
     private readonly Action<string> _onQuery;
+    private readonly Func<Settings>? _getSettings;
     internal event Action? ExternalPressed;
     private readonly MouseInput _mouse;
     private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromMilliseconds(100) };
@@ -25,9 +28,10 @@ public sealed class SelectionMonitor : IDisposable
     private sealed record Press(nint Window, Point Origin, long Time, bool Repeated);
     private sealed record Candidate(Press Press, string Text, Rect Frame, double Scale);
 
-    public SelectionMonitor(Action<string> onQuery)
+    public SelectionMonitor(Action<string> onQuery, Func<Settings>? getSettings = null)
     {
         _onQuery = onQuery ?? throw new ArgumentNullException(nameof(onQuery));
+        _getSettings = getSettings;
         _mouse = new MouseInput(HandleButton);
         _watch.Tick += CheckIcon;
     }
@@ -72,10 +76,29 @@ public sealed class SelectionMonitor : IDisposable
         var scale = MouseInput.ScaleAt(release);
         var frame = SelectionRules.Place(MouseInput.WorkAreaAt(release), release, scale);
         if (frame.IsEmpty || !SelectionRules.Near(frame, MouseInput.Cursor, scale)) return;
+        if (_getSettings != null && !ShouldShowIcon(text, _getSettings())) return;
         _candidate = new Candidate(press, text, frame, scale);
         _icon ??= new SelectionIcon(() => _ = ActivateAsync());
         _watch.Start();
         _icon.ShowAt(frame);
+    }
+
+    // PopButtonController.shouldShowAutoQueryIcon applies only to automatic selections.
+    internal static bool ShouldShowIcon(string text, Settings settings)
+    {
+        var remaining = text.AsSpan().Trim();
+        if (!settings.SelectionEnabled || remaining.Length < settings.MinSelectionLength) return false;
+
+        // Match Swift String.count, stopping as soon as the required grapheme exists.
+        for (int i = 1; i < settings.MinSelectionLength; i++)
+        {
+            remaining = remaining[StringInfo.GetNextTextElementLength(remaining)..];
+            if (remaining.IsEmpty) return false;
+        }
+
+        if (!settings.ExcludeChinese && !settings.ExcludeEnglish) return true;
+        var (source, _) = UI.Languages.Resolve(text, null, null, false);
+        return source == "zh-CN" ? !settings.ExcludeChinese : !settings.ExcludeEnglish;
     }
 
     private bool IsCurrent(Press press, int revision) =>

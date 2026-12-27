@@ -6,6 +6,12 @@ namespace Easydict.UI;
 
 internal static class Theme
 {
+    // AppConfiguration.fontSizes uses five steps, from 100% to 140%.
+    public static void SetFontSize(int index)
+    {
+        Application.Current.Resources["QueryFontSize"] = 15.0 * (1 + index * .1);
+    }
+
     // Easydict/View/Appearance/QueryColors.swift
     public static void Apply(string name)
     {
@@ -25,7 +31,9 @@ internal static class Theme
         Set("Ink", "#262626", "#E0E0E0");
         Set("Faint", "#76767A", "#ACACB0");
         Set("Tint", "#121212", "#FFFFFF");
-        Set("Accent", "#006BDF", "#5EACFF");
+        Set("Link", "#007AFF", "#007AFF");
+        Application.Current.Resources["Accent"] = SystemColors.AccentColorBrush;
+        if (!Application.Current.Resources.Contains("QueryFontSize")) SetFontSize(0);
         Set("Hover", "#13000000", "#20FFFFFF");
         Set("Chip", "#E7E7E9", "#404143");
         Set("Edge", "#25000000", "#30FFFFFF");

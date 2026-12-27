@@ -42,6 +42,7 @@ public partial class App : Application
             _settings = new Settings { SelectionEnabled = false, YoudaoEnabled = false };
         }
         Theme.Apply(_settings.Theme);
+        Theme.SetFontSize(_settings.FontSizeIndex);
         _panel = new QueryWindow(() => _settings, OpenSettings, Read);
         MainWindow = _panel;
         _panel.WidthSaved += value =>
@@ -49,6 +50,17 @@ public partial class App : Application
             _settings = _settings with { PanelWidth = value };
             if (!_settingsDamaged)
                 try { _settings.Save(); } catch { Notify("窗口宽度未能保存"); }
+        };
+        _panel.FontSizeChanged += delta =>
+        {
+            if (_settingsDamaged) return;
+            var next = _settings with { FontSizeIndex = _settings.FontSizeIndex + delta };
+            if (_settings.FontSizeIndex == next.FontSizeIndex) return;
+            try { next.Save(); }
+            catch { Notify("字体大小未能保存"); return; }
+            _settings = next;
+            Theme.SetFontSize(next.FontSizeIndex);
+            _panel.FitHeight(false);
         };
         SetUpTray();
         if (_settingsDamaged) Notify("设置读取失败，请重新选择翻译服务");
@@ -109,7 +121,7 @@ public partial class App : Application
             _selection = new SelectionMonitor(text =>
             {
                 if (_dialog == null) _panel.Open(text);
-            });
+            }, () => _settings);
             _selection.ExternalPressed += _panel.DismissPassive;
         }
     }
@@ -127,7 +139,7 @@ public partial class App : Application
         Dispatcher.InvokeAsync(() =>
         {
             UpdateTrayIcon();
-            if (_settings.Theme == "System") Theme.Apply(_settings.Theme);
+            Theme.Apply(_settings.Theme);
         });
     }
 
@@ -185,6 +197,8 @@ public partial class App : Application
         _settingsDamaged = false;
         _settings = next;
         Theme.Apply(next.Theme);
+        Theme.SetFontSize(next.FontSizeIndex);
+        _panel.FitHeight(false);
     }
 
     protected override void OnExit(ExitEventArgs e)

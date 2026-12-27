@@ -12,6 +12,8 @@
 | View/Query/Results/ResultCardView.swift、ResultRowState.swift、Controls/LoadingDotsView.swift | UI/ResultCard.xaml、UI/LoadingDots.cs | 标题高 28，加载时五点依次脉动，折叠和等待阶段均不预留正文。 |
 | View/Query/Session/QuerySession.swift | UI/QuerySession.cs | 同步发起两路请求，独立显示、重试和折叠。换词、收起、切换服务时取消旧请求并丢弃迟到的结果。 |
 | View/Appearance/QueryColors.swift、App/Localizable.xcstrings | UI/Theme.cs、Preferences/SettingsWindow.xaml | 采用原版配色和中文术语。按本版范围合并相关设置。 |
+| View/Settings/Tabs/GeneralTab.swift、Configuration/AppConfiguration.swift | UI/Theme.cs、UI/QueryWindow.cs | 输入和译文使用 100% 到 140% 的五档字号，可用 Ctrl 加减号调节。识别语言和固定图钉保留原作 #007AFF。 |
+| View/Settings/Tabs/SelectionTab.swift、Feature/Selection/PopButtonController.swift | Selection/SelectionMonitor.cs | 按可见字符计数。空选区总是跳过，最小长度取 1–50。按本地语向推断排除简体中文或英语，纯数字等无中英文特征的内容归入英语。此筛选仅影响自动划词。 |
 | View/Window/PopButtonWindow.swift、Feature/Selection | Selection/ | 不抢焦点的 23 × 23 DIP 角标，右移 18、下移 12。只使用系统公开选区，忽略密码框、空选区及超过 16,384 个 UTF-16 单元的选区。 |
 | Query/Language/TranslationLanguage.swift | UI/QuerySurface.xaml.cs | 仅实现中英双向，按字符比例推断，混合文本可手动纠正。 |
 | Service/Providers/Youdao | Translation/Youdao.cs | 短词先查有道线上词典，未命中或长句使用有道移动网页表单，按段分批。没有复用上游凭据。 |

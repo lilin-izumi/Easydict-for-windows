@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using Easydict.Preferences;
 using Easydict.Selection;
 
 namespace Easydict.Tests;
@@ -8,6 +9,7 @@ public static class SelectionChecks
 {
     public static void Run()
     {
+        CheckIconConditions();
         var screen = new Rect(0, 0, 1920, 1040);
         var mouse = new Point(360, 410);
         var icon = SelectionRules.Place(screen, mouse, 1);
@@ -34,8 +36,36 @@ public static class SelectionChecks
         Check(SelectionRules.Place(Rect.Empty, mouse, 1).IsEmpty);
     }
 
+    private static void CheckIconConditions()
+    {
+        var defaults = new Settings();
+        Check(!SelectionMonitor.ShouldShowIcon("  ", defaults));
+        Check(SelectionMonitor.ShouldShowIcon("字", defaults));
+        Check(!SelectionMonitor.ShouldShowIcon("hello", defaults with { SelectionEnabled = false }));
+
+        var two = defaults with { MinSelectionLength = 2 };
+        foreach (var single in new[] { "字", "𠀀", "e\u0301", "👩🏽‍💻", "🇨🇳" })
+        {
+            Check(!SelectionMonitor.ShouldShowIcon(" " + single + " ", two));
+            Check(SelectionMonitor.ShouldShowIcon(single + "a", two));
+        }
+        var fifty = defaults with { MinSelectionLength = 50 };
+        Check(!SelectionMonitor.ShouldShowIcon(new string('a', 48) + "👩🏽‍💻", fifty));
+        Check(SelectionMonitor.ShouldShowIcon(new string('a', 49) + "👩🏽‍💻", fifty));
+        Check(SelectionMonitor.ShouldShowIcon(new string('a', 16384), fifty));
+
+        var skipChinese = defaults with { ExcludeChinese = true };
+        var skipEnglish = defaults with { ExcludeEnglish = true };
+        Check(!SelectionMonitor.ShouldShowIcon("中文", skipChinese));
+        Check(SelectionMonitor.ShouldShowIcon("hello", skipChinese));
+        Check(SelectionMonitor.ShouldShowIcon("中文", skipEnglish));
+        Check(!SelectionMonitor.ShouldShowIcon("hello", skipEnglish));
+        Check(!SelectionMonitor.ShouldShowIcon("apple苹果", skipChinese));
+        Check(!SelectionMonitor.ShouldShowIcon("hello", skipChinese with { ExcludeEnglish = true }));
+    }
+
     private static void Check(bool matches)
     {
-        if (!matches) throw new InvalidOperationException("Unexpected mouse selection geometry.");
+        if (!matches) throw new InvalidOperationException("Unexpected selection behavior.");
     }
 }

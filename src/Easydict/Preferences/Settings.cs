@@ -28,6 +28,12 @@ public sealed record Settings
     public string Hotkey { get; init; } = "Ctrl+Alt+T";
     public string Theme { get; init; } = "System";
     public bool SelectionEnabled { get; init; } = true;
+    public int MinSelectionLength { get; init => field = Math.Clamp(value, 1, 50); } = 1;
+    public bool ExcludeChinese { get; init; }
+    public bool ExcludeEnglish { get; init; }
+    public bool AutoCopyFirst { get; init; }
+    public bool AutoQueryPastedText { get; init; }
+    public int FontSizeIndex { get; init => field = Math.Clamp(value, 0, 4); }
     public bool FollowMouse { get; init; }
     public bool StartAtLogin { get; init; }
     public double PanelWidth { get; init; } = 420;

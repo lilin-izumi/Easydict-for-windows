@@ -36,6 +36,7 @@ internal sealed class QueryWindow : Window
     internal bool DialogOpen { get; set; }
     internal bool Exiting { get; set; }
     internal event Action<double>? WidthSaved;
+    internal event Action<int>? FontSizeChanged;
 
     internal QueryWindow(Func<Settings> getSettings, Action openSettings, Action<string> read)
     {
@@ -195,13 +196,16 @@ internal sealed class QueryWindow : Window
         _layout.Detach();
         Topmost = _pinned = !_pinned;
         Surface.Pin.Hint = _pinned ? "取消固定" : "固定窗口";
-        Surface.Pin.SetResourceReference(ForegroundProperty, _pinned ? "Accent" : "Faint");
+        Surface.Pin.SetResourceReference(ForegroundProperty, _pinned ? "Link" : "Faint");
     }
 
     private void WindowKey(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape) Dismiss();
+        else if (e.Key is Key.OemPlus or Key.Add && Keyboard.Modifiers is ModifierKeys.Control or (ModifierKeys.Control | ModifierKeys.Shift))
+            FontSizeChanged?.Invoke(1);
         else if (Keyboard.Modifiers != ModifierKeys.Control) return;
+        else if (e.Key is Key.OemMinus or Key.Subtract) FontSizeChanged?.Invoke(-1);
         else if (e.Key == Key.P) TogglePin();
         else if (e.Key == Key.R) _session.Submit(_getSettings());
         else if (e.Key == Key.T) Surface.Swap(null,null);

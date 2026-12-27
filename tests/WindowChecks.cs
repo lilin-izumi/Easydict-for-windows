@@ -80,6 +80,15 @@ internal static class WindowChecks
             panel.FitHeight(true);
             Pump(45);
         }
+        double previous = view.ActualHeight;
+        Theme.SetFontSize(4);
+        panel.FitHeight(false);
+        Pump(70);
+        if (view.ActualHeight <= previous || card.Body.FontSize != 21 || view.Editor.FontSize != 21)
+            throw new Exception("Font size did not update input and results");
+        Theme.SetFontSize(0);
+        panel.FitHeight(false);
+        Pump(60);
         scrollbars.AssertNoFlash();
         scrollbars.Dispose();
 

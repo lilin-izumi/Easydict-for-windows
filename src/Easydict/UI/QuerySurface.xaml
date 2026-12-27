@@ -38,7 +38,7 @@
                                         Background="{DynamicResource Chip}" Visibility="Collapsed">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock FontSize="11" Text="识别为 " Foreground="{DynamicResource Faint}"/>
-                                        <TextBlock x:Name="Detected" FontSize="11" Foreground="{DynamicResource Accent}"/>
+                                        <TextBlock x:Name="Detected" FontSize="11" Foreground="{DynamicResource Link}"/>
                                     </StackPanel>
                                 </Border>
                             </DockPanel>
