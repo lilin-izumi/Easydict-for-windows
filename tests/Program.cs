@@ -33,6 +33,8 @@ internal static class Program
         Console.WriteLine("Layout and selection checks passed");
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         IconChecks.Run();
+        RegionCaptureChecks.Run();
+        LocalOcrChecks.Run(Array.IndexOf(args, "--ocr") >= 0);
         TrayMenuChecks.Run(Array.IndexOf(args, "--render") >= 0);
         ClipboardChecks.Run();
         PreferencesChecks.Run(Array.IndexOf(args, "--render") >= 0);
