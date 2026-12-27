@@ -23,12 +23,26 @@ try {
             $files += $name
         }
     }
-    foreach ($name in 'LICENSE', 'README.md') {
-        Copy-Item -LiteralPath $name -Destination $output
-        $files += $name
+    # Both READMEs use local links and images. Keep the relative paths in the ZIP.
+    $docs = @('LICENSE', 'README.md', 'README_EN.md', 'docs/port.md',
+        'docs/images/logo.png', 'docs/images/query.png', 'docs/images/settings.png',
+        'docs/images/license.svg', 'docs/images/windows.svg')
+    New-Item -ItemType Directory -Path (Join-Path $output 'docs/images') -Force | Out-Null
+    foreach ($name in $docs) {
+        Copy-Item -LiteralPath $name -Destination (Join-Path $output $name)
     }
-    $entries = $files | ForEach-Object { Join-Path $output $_ }
-    Compress-Archive -LiteralPath $entries -DestinationPath "artifacts/Easydict-for-windows-v$appVersion-x64.zip" -Force
+
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $package = Join-Path $PSScriptRoot "artifacts/Easydict-for-windows-v$appVersion-x64.zip"
+    $temporary = "$package.$([guid]::NewGuid()).tmp"
+    $zip = [IO.Compression.ZipFile]::Open($temporary, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($name in ($files + $docs)) {
+            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $output $name), $name) | Out-Null
+        }
+    }
+    finally { $zip.Dispose() }
+    Move-Item -LiteralPath $temporary -Destination $package -Force
 }
 finally {
     Pop-Location
