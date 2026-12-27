@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Easydict.Platform;
 using Easydict.Preferences;
@@ -24,6 +24,7 @@ internal static class WindowChecks
         var panel = new QueryWindow(() => options, () => { }, _ => { }) { Opacity = 0 };
         try
         {
+            using var scrollbars = new ScrollbarProbe(panel.Surface);
             var before = MouseInput.Foreground;
             panel.Open("good");
             Pump(260);
@@ -40,6 +41,8 @@ internal static class WindowChecks
                 WaitResult(view);
                 SurfaceChecks.Capture((FrameworkElement)panel.Content, "Live-Sentence");
             }
+            options = options with { YoudaoEnabled = false };
+            CheckResultChanges(panel, scrollbars);
             Console.WriteLine($"Passive window: {view.ActualWidth:F1} by {view.ActualHeight:F1} DIP");
             panel.DismissPassive();
             if (panel.IsVisible || view.Query.Length != 0 || view.Cards.Children.Count != 0)
@@ -60,6 +63,47 @@ internal static class WindowChecks
         }
     }
 
+    private static void CheckResultChanges(QueryWindow panel, ScrollbarProbe scrollbars)
+    {
+        var view = panel.Surface;
+        panel.ResetResults();
+        Pump(70);
+        var card = new ResultCard("DeepSeek", "DeepSeek");
+        view.Cards.Children.Add(card);
+        card.Toggled += () => panel.FitHeight(false);
+        panel.FitHeight(false);
+        Pump(60);
+
+        for (int count = 1; count <= 4; count++)
+        {
+            card.Display(new string('译', count * 22), loading:true);
+            panel.FitHeight(true);
+            Pump(45);
+        }
+        scrollbars.AssertNoFlash();
+        scrollbars.Dispose();
+
+        card.Display(new string('译', 6000));
+        panel.FitHeight(false);
+        Pump(120);
+        var viewport = view.Viewport;
+        if (viewport.ComputedVerticalScrollBarVisibility != Visibility.Visible || viewport.ScrollableHeight <= 0)
+            throw new Exception("Long text must remain scrollable");
+        viewport.ScrollToBottom();
+        Pump(60);
+        if (viewport.VerticalOffset <= 0) throw new Exception("Scrolling did not move the viewport");
+        card.Arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pump(80);
+        if (viewport.ComputedVerticalScrollBarVisibility == Visibility.Visible || viewport.ScrollableHeight > 1)
+            throw new Exception("Collapsed text left an unnecessary scrollbar");
+
+        using var reopened = new ScrollbarProbe(view);
+        panel.DismissPassive();
+        panel.Open("short");
+        Pump(120);
+        reopened.AssertNoFlash();
+    }
+
     // Opt in: this briefly requests keyboard focus in the test process.
     public static void Input()
     {
@@ -67,7 +111,7 @@ internal static class WindowChecks
         using var hotkey = new Hotkey(() => panel.Open());
         try
         {
-            hotkey.Register("Ctrl+Alt+T");
+            hotkey.Register("Ctrl+Alt+Shift+F18");
             hotkey.Register("Ctrl+Alt+Shift+F19");
             panel.Open("example");
             Pump(70);
@@ -80,16 +124,57 @@ internal static class WindowChecks
             void KeyDown(Key key) => view.Editor.RaiseEvent(
                 new KeyEventArgs(Keyboard.PrimaryDevice, input, Environment.TickCount, key)
                 { RoutedEvent = Keyboard.PreviewKeyDownEvent });
-            var submitted = false;
-            view.Submit += () => submitted = true;
+            using var scrollbars = new ScrollbarProbe(view);
+            // Substitute a deterministic result after the real submit handler has queued layout.
+            var card = new ResultCard("有道词典", "Youdao");
+            view.Submit += () => view.Cards.Children.Add(card);
             view.Editor.Text = "example";
+            Pump(70);
             KeyDown(Key.Enter);
-            if (!submitted) throw new Exception("Enter did not submit");
+            Pump(100);
+            if (!view.Cards.Children.Contains(card) || view.Viewport.ScrollableHeight > 1)
+                throw new Exception("Enter did not present a fully visible loading row");
+            scrollbars.AssertNoFlash();
             KeyDown(Key.Escape);
             if (panel.IsVisible) throw new Exception("Escape did not dismiss");
             Console.WriteLine("Hotkey registration, hover to input focus, Enter and Escape passed");
         }
         finally { panel.Exiting = true; panel.Close(); }
+    }
+
+    // Check each frame, including loading and the interval between the result and a resize.
+    // Checking ScrollableHeight only after a delay misses a transient WPF Auto scrollbar.
+    private sealed class ScrollbarProbe : IDisposable
+    {
+        private readonly QuerySurface _surface;
+        private int _frames;
+        private int _flashes;
+        private string? _first;
+
+        public ScrollbarProbe(QuerySurface view)
+        {
+            _surface = view;
+            CompositionTarget.Rendering += OnFrame;
+        }
+
+        private void OnFrame(object? sender, EventArgs e)
+        {
+            if (!_surface.IsVisible) return;
+            _frames++;
+            var viewport = _surface.Viewport;
+            if (viewport.ComputedVerticalScrollBarVisibility != Visibility.Visible &&
+                viewport.ScrollableHeight <= 1) return;
+            _flashes++;
+            _first ??= $"viewport {viewport.ViewportHeight:F1}, extent {viewport.ExtentHeight:F1}";
+        }
+
+        public void AssertNoFlash()
+        {
+            Console.WriteLine($"Query viewport: {_flashes} scrollbar frames in {_frames} frames");
+            if (_frames == 0 || _flashes != 0) throw new Exception($"Unexpected scrollbar: {_first}");
+        }
+
+        public void Dispose() => CompositionTarget.Rendering -= OnFrame;
     }
 
     private static void WaitResult(QuerySurface surface)

@@ -24,7 +24,7 @@ internal sealed class QueryWindow : Window
     private readonly PanelLayout _layout = new();
     private readonly QuerySession _session;
     private readonly Func<Settings> _getSettings;
-    private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromMilliseconds(40) };
+    private DispatcherOperation? _refresh;
     private readonly IntPtr _handle;
     private bool _pendingStream;
     private bool _placing;
@@ -71,7 +71,6 @@ internal sealed class QueryWindow : Window
         };
         AddGrip(HorizontalAlignment.Left);
         AddGrip(HorizontalAlignment.Right);
-        _refresh.Tick += (_, _) => { _refresh.Stop(); FitHeight(_pendingStream); };
         DpiChanged += (_, _) => { if (IsVisible) Schedule(false); };
         Activated += (_, _) => EndPassive();
         _foregroundCheck.Tick += (_, _) =>
@@ -119,7 +118,9 @@ internal sealed class QueryWindow : Window
         Surface.Editor.Text = selected ?? "";
         _session.Cancel();
         Surface.Cards.Children.Clear();
+        Surface.Viewport.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
         Surface.Viewport.ScrollToHome();
+        if (selected != null) _session.Submit(_getSettings());
         if (!keep)
         {
             var cursor = MouseInput.Cursor;
@@ -156,7 +157,6 @@ internal sealed class QueryWindow : Window
             Surface.Editor.Focus();
             Keyboard.Focus(Surface.Editor);
         }
-        else _session.Submit(_getSettings());
         Schedule(false);
     }
 
@@ -182,7 +182,8 @@ internal sealed class QueryWindow : Window
     internal void Dismiss()
     {
         EndPassive();
-        _refresh.Stop();
+        _refresh?.Abort();
+        _refresh = null;
         _session.Cancel();
         Hide();
         Surface.Editor.Clear();
@@ -213,14 +214,26 @@ internal sealed class QueryWindow : Window
     private void Schedule(bool stream)
     {
         if (!IsVisible) return;
-        _pendingStream = _refresh.IsEnabled ? _pendingStream && stream : stream;
-        _refresh.Start();
+        // Coalesce changes within this dispatcher turn, before WPF renders new rows
+        // in the old viewport. Batch growth takes precedence over streaming growth.
+        if (_refresh != null)
+        {
+            _pendingStream &= stream;
+            return;
+        }
+        _pendingStream = stream;
+        _refresh = Dispatcher.InvokeAsync(() =>
+        {
+            _refresh = null;
+            FitHeight(_pendingStream);
+        }, DispatcherPriority.DataBind);
     }
 
     private double DesiredHeight(double pixelWidth, double scale)
     {
-        Surface.Rows.Measure(new Size(Math.Max(1, pixelWidth / scale - 2), double.PositiveInfinity));
-        return Math.Ceiling((Surface.Rows.DesiredSize.Height + Surface.Bar.Height + 2) * scale);
+        // Let WPF round the border, toolbar and row sizes at the current DPI.
+        Surface.Frame.Measure(new Size(pixelWidth / scale, double.PositiveInfinity));
+        return Math.Ceiling(Surface.Frame.DesiredSize.Height * scale - 1e-6);
     }
 
     private Rect CurrentArea(out Rect frame)
@@ -239,9 +252,14 @@ internal sealed class QueryWindow : Window
         if (area.IsEmpty) return;
         var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
         Surface.Editor.MaxHeight = Math.Max(65, area.Height / scale * .3);
+        // Flush invalidated descendants before measuring the full unconstrained frame.
+        Surface.UpdateLayout();
         var desired = DesiredHeight(current.Width, scale);
         var next = _layout.Resize(area, current, desired, stream, _pinned);
         if (next != current) Move(next, scale);
+        // Only a real work-area or growth limit warrants a scrollbar.
+        Surface.Viewport.VerticalScrollBarVisibility = desired > next.Height + .5
+            ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden;
     }
 
     private void Move(Rect rect, double scale)
@@ -259,7 +277,7 @@ internal sealed class QueryWindow : Window
     protected override void OnClosing(CancelEventArgs e)
     {
         if (!Exiting) { e.Cancel = true; Dismiss(); }
-        else { _refresh.Stop(); _foregroundCheck.Stop(); _session.Dispose(); }
+        else { _refresh?.Abort(); _foregroundCheck.Stop(); _session.Dispose(); }
         base.OnClosing(e);
     }
 

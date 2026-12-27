@@ -7,7 +7,7 @@
     <UserControl.Resources>
         <ResourceDictionary Source="/Easydict;component/UI/Controls.xaml"/>
     </UserControl.Resources>
-    <Border Background="{DynamicResource Panel}" CornerRadius="14" BorderThickness="1" BorderBrush="{DynamicResource Edge}">
+    <Border x:Name="Frame" Background="{DynamicResource Panel}" CornerRadius="14" BorderThickness="1" BorderBrush="{DynamicResource Edge}">
         <DockPanel LastChildFill="True">
             <Grid x:Name="Bar" Height="31" DockPanel.Dock="Top" Background="Transparent">
                 <ui:IconButton x:Name="Pin" Foreground="{DynamicResource Faint}" HorizontalAlignment="Left"
@@ -15,7 +15,7 @@
                 <ui:IconButton x:Name="Gear" Foreground="{DynamicResource Faint}" HorizontalAlignment="Right"
                                Icon="settings" Hint="设置" Margin="0,0,9,0"/>
             </Grid>
-            <ScrollViewer x:Name="Viewport" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+            <ScrollViewer x:Name="Viewport" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Hidden"
                           Padding="0" Focusable="False" PanningMode="VerticalOnly">
                 <StackPanel x:Name="Rows" Margin="9,2,9,9">
                     <Border CornerRadius="8" Background="{DynamicResource Input}">

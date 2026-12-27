@@ -5,7 +5,7 @@
 | 上游源码 | Windows 文件 | 移植取舍 |
 | --- | --- | --- |
 | View/Query/Window/QueryWindow.swift、QueryWindowManager.swift | UI/QueryWindow.cs、App.xaml.cs | 输入与悬停共用浮窗。悬停查看保留原应用焦点，用户点击后才激活。未固定时点击外部收起。 |
-| View/Query/Window/QueryWindowMetrics.swift、QueryWindowLayout.swift | UI/QueryWindow.cs | Windows 用 420 DIP 初始宽度，取代按主屏宽度反比换算。最小宽 360，侧边拖动调宽。输入区至少 65，操作条高 32。 |
+| View/Query/Window/QueryWindowMetrics.swift、QueryWindowLayout.swift | UI/QueryWindow.cs | Windows 初始宽度 420 DIP，最小宽 360，侧边拖动调宽。输入区至少 65，操作条高 32。在 WPF 渲染前合并同一轮更新，按当前 DPI 测量完整内容，仅当最终窗口受限时显示滚动条。 |
 | View/Query/Window/QueryWindowPlacement.swift、QueryWindowStreamingGrowth.swift | Layout/PanelLayout.cs | Windows 采用左上角坐标。整批结果按溢出量上移，流式按屏幕工作区 40%、70% 两档。拖动或钉住后保持顶边。 |
 | View/Query/Controls/QueryTitleBar.swift、LanguageBarView.swift | UI/QuerySurface.xaml、UI/Controls.xaml | 保留图钉和设置入口。两侧语向居中。Windows 用矢量旗帜替代地区 emoji。 |
 | View/Query/QueryTable.swift、Input/QueryInputToolbar.swift | UI/QuerySurface.xaml | 左右各 10，纵向间距 7，语言栏高 35，卡片半径 8。 |
@@ -24,8 +24,8 @@
 | 选项 | 作用 |
 | --- | --- |
 | `--render` | 用固定样例渲染深浅色、窄窗口和多服务卡片到 artifacts/ |
-| `--window` | 在真实 WPF 窗口检查尺寸、被动显示、关闭与设置页 |
-| `--input` | 短暂获取焦点，验证默认热键注册、重新绑定、输入、Enter、Esc |
+| `--window` | 在真实 WPF 窗口逐帧检查短结果、长文滚动、折叠及重开，验证焦点及设置页 |
+| `--input` | 短暂获取焦点，验证热键注册、重新绑定、输入、Enter 呈现及 Esc 收起 |
 | `--background` | 验证后台启动与关闭。临时创建托盘图标并注册系统事件 |
 | `--online` | 用固定样例 good 和 This is a short sentence. 访问有道，检查窗口结果及尺寸。无需私人密钥 |
 
