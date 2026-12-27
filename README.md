@@ -2,7 +2,11 @@
 
 [tisfeng/Easydict](https://github.com/tisfeng/Easydict) 的非官方 Windows 移植版。
 
-我平时用快捷键输入翻译，或在阅读时划词查译文。为了在 Windows 上保留这两种用法，我借助 AI 编程工具，参照原项目的 Swift 源码，用 C# 和 WPF 重写了查询浮窗。这个项目以个人使用为主，人工维护有限，不保证持续更新。
+由于个人日常使用需要，希望在 Windows 上获得与 macOS 版 Easydict 相似的翻译体验，因此创建了这个项目。
+本项目主要使用 AI 编程工具开发，人工维护有限，功能以个人使用需求为主。
+
+项目仅作个人使用和学习交流。
+感谢 [tisfeng](https://github.com/tisfeng) 及原项目所有贡献者。
 
 ## 使用
 
