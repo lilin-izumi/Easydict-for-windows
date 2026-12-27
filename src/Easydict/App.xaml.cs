@@ -21,6 +21,7 @@ public partial class App : Application
     private readonly Speech _speech = new();
     private Forms.NotifyIcon? _tray;
     private string? _trayResource;
+    private TrayMenu? _menu;
     private SettingsWindow? _dialog;
     private EventWaitHandle? _instance;
     private RegisteredWaitHandle? _activation;
@@ -80,19 +81,55 @@ public partial class App : Application
 
     private void SetUpTray()
     {
-        var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("输入翻译", null, (_,_) => Dispatcher.InvokeAsync(OpenInput));
-        menu.Items.Add("设置", null, (_,_) => Dispatcher.InvokeAsync(OpenSettings));
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("退出", null, (_,_) => Dispatcher.InvokeAsync(() =>
-        {
-            _panel.Exiting = true;
-            Shutdown();
-        }));
-        _tray = new Forms.NotifyIcon { Text = "Easydict", ContextMenuStrip = menu };
+        _tray = new Forms.NotifyIcon { Text = "Easydict" };
         UpdateTrayIcon();
         _tray.Visible = true;
-        _tray.MouseClick += (_,e) => { if (e.Button == Forms.MouseButtons.Left) OpenInput(); };
+        _tray.MouseClick += (_, e) =>
+        {
+            if (e.Button == Forms.MouseButtons.Left) OpenInput();
+            if (e.Button != Forms.MouseButtons.Right) return;
+            if (_dialog != null) { _dialog.Activate(); return; }
+            _menu?.Close();
+            _menu = new TrayMenu(_hotkey?.RegisteredShortcut ?? "", _selection != null,
+                OpenInput, TranslateClipboard, ToggleSelection, OpenSettings, () =>
+                {
+                    _panel.Exiting = true;
+                    Shutdown();
+                });
+            _menu.Closed += (_, _) => _menu = null;
+            _menu.ShowAtCursor();
+        };
+    }
+
+    private void TranslateClipboard()
+    {
+        if (_settingsDamaged) { OpenSettings(); return; }
+        try
+        {
+            string text = TextActions.ReadClipboard();
+            if (string.IsNullOrWhiteSpace(text)) { Notify("剪贴板中没有文本"); return; }
+            _panel.Open(text, activate: true);
+        }
+        catch (System.Runtime.InteropServices.COMException) { Notify("剪贴板正忙，请重试"); }
+    }
+
+    private void ToggleSelection()
+    {
+        if (_settingsDamaged) { OpenSettings(); return; }
+        bool previous = _selection != null;
+        var next = _settings with { SelectionEnabled = !previous };
+        try
+        {
+            SetSelection(!previous);
+            next.Save();
+            _settings = next;
+            if (previous) _panel.DismissPassive();
+        }
+        catch
+        {
+            try { SetSelection(previous); } catch (Win32Exception) { }
+            Notify("无法更改划词设置，请在设置中重试");
+        }
     }
 
     // EasydictApp.swift uses the menu glyph as a template. Windows draws the
@@ -145,6 +182,7 @@ public partial class App : Application
 
     private void OpenInput()
     {
+        _menu?.Close();
         if (_dialog != null) _dialog.Activate();
         else if (_settingsDamaged) OpenSettings();
         else if (_panel.IsVisible && _panel.IsActive)
@@ -194,6 +232,7 @@ public partial class App : Application
         if (_settings.ApiKey != next.ApiKey || _settings.Model != next.Model ||
             _settings.YoudaoEnabled != next.YoudaoEnabled) _panel.ResetResults();
         if (_settings.SelectionEnabled && !next.SelectionEnabled) _panel.DismissPassive();
+        if (!next.AutoCopyFirst) _panel.DisableAutoCopy();
         _settingsDamaged = false;
         _settings = next;
         Theme.Apply(next.Theme);
@@ -207,7 +246,6 @@ public partial class App : Application
         _selection?.Dispose();
         _hotkey?.Dispose();
         _speech.Dispose();
-        _tray?.ContextMenuStrip?.Dispose();
         _tray?.Icon?.Dispose();
         _tray?.Dispose();
         _activation?.Unregister(null);

@@ -11,13 +11,16 @@ public partial class QuerySurface : UserControl
 {
     internal event Action? Submit;
     internal event Action? TextEdited;
+    internal event Action? Pasted;
     internal event Action<string>? Speak;
     private string? _source, _target;
     private bool _reversed;
+    private int _editRevision;
 
     public QuerySurface()
     {
         InitializeComponent();
+        DataObject.AddPastingHandler(Editor, OnPasting);
         UpdateEditorState();
     }
 
@@ -27,10 +30,28 @@ public partial class QuerySurface : UserControl
     private void Edited(object sender, TextChangedEventArgs e)
     {
         if (!IsInitialized) return;
+        _editRevision++;
         _reversed = false;
         UpdateEditorState();
         Cards.Children.Clear();
         TextEdited?.Invoke();
+    }
+
+    private void OnPasting(object sender, DataObjectPastingEventArgs e)
+    {
+        if (e.IsDragDrop || e.CommandCancelled ||
+            (e.FormatToApply != DataFormats.UnicodeText && e.FormatToApply != DataFormats.Text)) return;
+
+        // WPF raises Pasting before applying the edit. QueryEditor.swift uses the
+        // whole editor after paste, including any text around the replaced range.
+        var before = Editor.Text;
+        int revision = ++_editRevision;
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (e.CommandCancelled || _editRevision != revision + 1 ||
+                Editor.Text == before || string.IsNullOrWhiteSpace(Editor.Text)) return;
+            Pasted?.Invoke();
+        });
     }
 
     private void UpdateEditorState()
@@ -77,9 +98,17 @@ public partial class QuerySurface : UserControl
 
     private void ShowOptions(object sender, RoutedEventArgs e)
     {
-        var button = (Button)sender;
+        LanguageMenu((Button)sender).IsOpen = true;
+    }
+
+    internal ContextMenu LanguageMenu(Button button)
+    {
         bool source = button == From;
-        var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Bottom };
+        var menu = new ContextMenu
+        {
+            PlacementTarget = button, Placement = PlacementMode.Bottom, VerticalOffset = -6,
+            Style = (Style)FindResource("LanguageMenu")
+        };
         foreach (string? value in new string?[] { null, "en", "zh-CN" })
         {
             var item = new MenuItem
@@ -96,7 +125,7 @@ public partial class QuerySurface : UserControl
             };
             menu.Items.Add(item);
         }
-        menu.IsOpen = true;
+        return menu;
     }
 
     internal void Swap(object? sender, RoutedEventArgs? e)

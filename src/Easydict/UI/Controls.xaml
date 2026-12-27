@@ -68,4 +68,56 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <!-- LanguageButton.swift uses a native checked menu. Keep WPF keyboard and
+         dismissal behavior while matching the tray's row and surface treatment. -->
+    <Style x:Key="LanguageMenu" TargetType="ContextMenu">
+        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="HasDropShadow" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContextMenu">
+                    <Grid Margin="9">
+                        <Border CornerRadius="10" BorderBrush="{DynamicResource Edge}" BorderThickness="1"
+                                Background="{DynamicResource Panel}">
+                            <Border.Effect>
+                                <DropShadowEffect Opacity=".2" ShadowDepth="2" BlurRadius="10"/>
+                            </Border.Effect>
+                        </Border>
+                        <ItemsPresenter Margin="5"/>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="ItemContainerStyle">
+            <Setter.Value>
+                <Style TargetType="MenuItem">
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="MenuItem">
+                                <Border x:Name="Row" Height="29" MinWidth="112" Background="Transparent" CornerRadius="6">
+                                    <DockPanel VerticalAlignment="Center">
+                                        <Path x:Name="Mark" Stroke="{DynamicResource Ink}" Visibility="Hidden"
+                                              StrokeThickness="1.5" StrokeLineJoin="Round" StrokeEndLineCap="Round"
+                                              StrokeStartLineCap="Round" Data="M1 5 L4 8 L11 1" Margin="9,0"
+                                              VerticalAlignment="Center"/>
+                                        <ContentPresenter ContentSource="Header" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsHighlighted" Value="True">
+                                        <Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </Setter.Value>
+        </Setter>
+    </Style>
 </ResourceDictionary>

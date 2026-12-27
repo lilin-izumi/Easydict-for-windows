@@ -122,6 +122,11 @@ internal static class WindowChecks
         {
             hotkey.Register("Ctrl+Alt+Shift+F18");
             hotkey.Register("Ctrl+Alt+Shift+F19");
+            panel.Open("clipboard sample", activate: true);
+            Pump(120);
+            if (!panel.Surface.Editor.IsKeyboardFocusWithin || panel.Surface.Query != "clipboard sample")
+                throw new Exception("Clipboard command did not activate the editor");
+            panel.Dismiss();
             panel.Open("example");
             Pump(70);
             panel.Open();

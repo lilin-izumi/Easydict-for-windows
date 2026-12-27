@@ -59,6 +59,11 @@ internal sealed class QueryWindow : Window
         Content = _root;
         _session = new QuerySession(Surface, Schedule, read);
         Surface.Submit += () => _session.Submit(_getSettings());
+        Surface.Pasted += () =>
+        {
+            var settings = _getSettings();
+            if (IsVisible && settings.AutoQueryPastedText) _session.Submit(settings);
+        };
         Surface.Speak += read;
         Surface.TextEdited += () => { _session.Cancel(); Schedule(false); };
         Surface.Gear.Click += (_, _) => openSettings();
@@ -112,8 +117,9 @@ internal sealed class QueryWindow : Window
         _root.Children.Add(grip);
     }
 
-    internal void Open(string? selected = null)
+    internal void Open(string? selected = null, bool activate = false)
     {
+        bool focusEditor = activate || selected == null;
         Rect? intended = null;
         bool keep = _pinned && IsVisible;
         Surface.Editor.Text = selected ?? "";
@@ -136,8 +142,8 @@ internal sealed class QueryWindow : Window
             Move(frame, scale);
         }
         // Unlike typing, hovering must preserve the selection in the source program.
-        _passive = selected != null && !_pinned && !IsActive;
-        ShowActivated = selected == null;
+        _passive = !focusEditor && !_pinned && !IsActive;
+        ShowActivated = focusEditor;
         if (_passive)
         {
             _readingWindow = MouseInput.Foreground;
@@ -151,7 +157,7 @@ internal sealed class QueryWindow : Window
             CurrentArea(out var actual);
             if (actual != target) Move(target, VisualTreeHelper.GetDpi(this).DpiScaleX);
         }
-        if (selected == null)
+        if (focusEditor)
         {
             EndPassive();
             Activate();
@@ -172,6 +178,8 @@ internal sealed class QueryWindow : Window
     {
         if (_passive && IsVisible && !_pinned && !DialogOpen) Dismiss();
     }
+
+    internal void DisableAutoCopy() => _session.DisableAutoCopy();
 
     internal void ResetResults()
     {

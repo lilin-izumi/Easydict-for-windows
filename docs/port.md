@@ -4,6 +4,8 @@
 
 | 上游源码 | Windows 文件 | 移植取舍 |
 | --- | --- | --- |
+| App/EasydictApp.swift、View/Menu/MenuItemView.swift、View/Query/Controls/LanguageButton.swift | UI/TrayMenu.xaml、UI/Controls.xaml、App.xaml.cs | 原版使用 macOS 系统菜单。Windows 使用 WPF 自绘托盘菜单与语向菜单，浅深色下均以中性灰高亮，托盘增加自动划词开关。剪贴板翻译仅在主动触发时读取纯文本。 |
+| View/Query/Session/QueryResults.swift、View/Query/QueryViewController.swift | UI/QuerySession.cs、UI/QuerySurface.xaml.cs | 自动查询粘贴文本和自动复制首条译文默认关闭。按服务排列顺序取首行，等待最终成功结果。若查询期间已复制其他内容，跳过本次自动复制。 |
 | View/Query/Window/QueryWindow.swift、QueryWindowManager.swift | UI/QueryWindow.cs、App.xaml.cs | 输入与悬停共用浮窗。悬停查看保留原应用焦点，用户点击后才激活。未固定时点击外部收起。 |
 | View/Query/Window/QueryWindowMetrics.swift、QueryWindowLayout.swift | UI/QueryWindow.cs | Windows 初始宽度 420 DIP，最小宽 360，侧边拖动调宽。输入区至少 65，操作条高 32。在 WPF 渲染前合并同一轮更新，按当前 DPI 测量完整内容，仅当最终窗口受限时显示滚动条。 |
 | View/Query/Window/QueryWindowPlacement.swift、QueryWindowStreamingGrowth.swift | Layout/PanelLayout.cs | Windows 采用左上角坐标。整批结果按溢出量上移，流式按屏幕工作区 40%、70% 两档。拖动或钉住后保持顶边。 |

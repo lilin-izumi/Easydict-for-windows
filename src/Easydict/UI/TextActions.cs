@@ -7,6 +7,17 @@ namespace Easydict.UI;
 
 internal static class TextActions
 {
+    internal static string ReadClipboard() => Clipboard.GetText().Trim();
+
+    [DllImport("user32.dll")]
+    internal static extern uint GetClipboardSequenceNumber();
+
+    internal static void AutoCopy(string text)
+    {
+        try { Clipboard.SetText(text); }
+        catch (COMException) { } // A busy clipboard should not interrupt the query.
+    }
+
     internal static async void Copy(IconButton button, string text)
     {
         if (string.IsNullOrEmpty(text)) return;

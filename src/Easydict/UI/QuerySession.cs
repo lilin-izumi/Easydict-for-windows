@@ -13,17 +13,26 @@ internal sealed class QuerySession : IDisposable
     private readonly QuerySurface _view;
     private readonly Action<bool> _resize;
     private readonly Action<string> _read;
+    private readonly Func<uint> _clipboardSequence;
+    private readonly Action<string> _copy;
+    private uint _copySequence;
     private CancellationTokenSource? _current;
 
-    internal QuerySession(QuerySurface view, Action<bool> resize, Action<string> read)
+    internal QuerySession(QuerySurface view, Action<bool> resize, Action<string> read,
+                          Func<uint>? clipboardSequence = null, Action<string>? copy = null)
     {
         _view = view;
         _read = read;
         _resize = resize;
+        _clipboardSequence = clipboardSequence ?? TextActions.GetClipboardSequenceNumber;
+        _copy = copy ?? TextActions.AutoCopy;
     }
+
+    internal void DisableAutoCopy() => _copySequence = 0;
 
     internal void Cancel()
     {
+        DisableAutoCopy();
         _current?.Cancel();
         _current?.Dispose();
         _current = null;
@@ -36,19 +45,21 @@ internal sealed class QuerySession : IDisposable
         _view.Cards.Children.Clear();
         if (text.Length == 0) return;
         _current = new CancellationTokenSource();
-        var token = _current.Token;
+        if (settings.AutoCopyFirst) _copySequence = _clipboardSequence();
         var (from, to) = _view.Direction;
         _view.Viewport.ScrollToHome();
         if (settings.YoudaoEnabled)
-            Add(new ResultCard("有道词典", "Youdao"), false, _ => Translator.YoudaoAsync(text, from, to, token), token);
+            Add(new ResultCard("有道词典", "Youdao"), false, (_, token) => Translator.YoudaoAsync(text, from, to, token));
         if (settings.ApiKey.Length != 0)
-            Add(new ResultCard("DeepSeek", "DeepSeek", settings.Model), true, partial =>
-                Translator.DeepSeekAsync(text, from, to, settings.ApiKey, settings.Model, partial, token), token);
+            Add(new ResultCard("DeepSeek", "DeepSeek", settings.Model), true, (partial, token) =>
+                Translator.DeepSeekAsync(text, from, to, settings.ApiKey, settings.Model, partial, token));
         _resize(false);
     }
 
-    private void Add(ResultCard card, bool streaming, Func<Action<string>,Task<TranslationResult>> request, CancellationToken token)
+    internal void Add(ResultCard card, bool streaming, Func<Action<string>, CancellationToken, Task<TranslationResult>> request)
     {
+        if (_current == null) return;
+        var token = _current.Token;
         _view.Cards.Children.Add(card);
         card.Speak += _read;
         card.Toggled += () => _resize(false);
@@ -72,7 +83,7 @@ internal sealed class QuerySession : IDisposable
             }
             TranslationResult result;
             bool error = false;
-            try { result = await request(Publish).ConfigureAwait(false); }
+            try { result = await request(Publish, token).ConfigureAwait(false); }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
             catch (Exception ex)
             {
@@ -85,6 +96,15 @@ internal sealed class QuerySession : IDisposable
                 finished = true;
                 if (token.IsCancellationRequested) return;
                 card.Display(result.Text, result.Headword, result.Phonetic, error:error);
+                // QueryResults.receive: only the first service's completed translation
+                // is eligible. A newer clipboard value always belongs to the user.
+                if (!error && _copySequence != 0 && _view.Cards.Children.IndexOf(card) == 0 &&
+                    !string.IsNullOrWhiteSpace(result.Text))
+                {
+                    var expected = _copySequence;
+                    DisableAutoCopy();
+                    if (_clipboardSequence() == expected) _copy(result.Text);
+                }
                 _resize(streaming);
             });
         }

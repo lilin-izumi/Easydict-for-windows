@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Easydict.UI;
@@ -18,6 +19,11 @@ internal static class SurfaceChecks
             double empty = Measure(view, 420);
             if (empty < 165 || empty > 200) throw new Exception($"Unexpected empty panel height {empty}");
             if (render) Capture(view, "Input-" + theme);
+            var languages = view.LanguageMenu(view.From);
+            Measure(languages, 140);
+            if (languages.Items.Count != 3 || !((MenuItem)languages.Items[0]).IsChecked ||
+                languages.ActualHeight < 100) throw new Exception("Language menu layout");
+            if (render) Capture(languages, "Languages-" + theme);
             view.Editor.Text = "Let life be beautiful like summer flowers and death like autumn leaves.";
             if (view.Direction != ("en", "zh-CN")) throw new Exception("English detection");
             var dictionary = new ResultCard("有道词典", "Youdao");

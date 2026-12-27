@@ -11,6 +11,7 @@ internal sealed class Hotkey : IDisposable
     private readonly Action _toggle;
     private int _active;
     private string? _key;
+    internal string RegisteredShortcut => _key ?? "";
 
     internal Hotkey(Action toggle)
     {

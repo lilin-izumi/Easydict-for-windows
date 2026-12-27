@@ -1,0 +1,121 @@
+using System;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using Easydict.Selection;
+
+namespace Easydict.UI;
+
+internal sealed partial class TrayMenu : Window
+{
+    private readonly ButtonBase[] _items;
+
+    internal TrayMenu(string hotkey, bool selectionEnabled, Action input, Action paste,
+        Action toggleSelection, Action settings, Action exit)
+    {
+        InitializeComponent();
+        AutomationProperties.SetAcceleratorKey(Input, hotkey);
+        Selection.IsChecked = selectionEnabled;
+        _items = [Input, Paste, Selection, Preferences, Exit];
+        Bind(Input, input);
+        Bind(Paste, paste);
+        Bind(Selection, toggleSelection);
+        Bind(Preferences, settings);
+        Bind(Exit, exit);
+
+        void Bind(ButtonBase item, Action run) => item.Click += (_, _) => { Close(); run(); };
+    }
+
+    internal void ShowAtCursor()
+    {
+        var cursor = MouseInput.Cursor;
+        var area = MouseInput.WorkAreaAt(cursor);
+        if (!double.IsFinite(cursor.X) || area.IsEmpty) { Close(); return; }
+        var scale = MouseInput.ScaleAt(cursor);
+        var handle = new WindowInteropHelper(this).EnsureHandle();
+
+        void Place()
+        {
+            Card.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var bounds = Position(cursor, area, Card.DesiredSize, scale);
+            int pad = (int)Math.Round(Root.Padding.Left * scale);
+            SetWindowPos(handle, 0, (int)bounds.X - pad, (int)bounds.Y - pad,
+                (int)bounds.Width + 2 * pad, (int)bounds.Height + 2 * pad, 0x14);
+        }
+
+        // Move the hidden HWND onto the target monitor first. WPF may update its DPI on Show.
+        Place();
+        Show();
+        if (!IsVisible) return;
+        Place();
+        if (IsActive || Activate()) Rows.Focus();
+        else Close();
+    }
+
+    // Keep the visible card inside the work area. Its transparent shadow can overlap the taskbar.
+    internal static Rect Position(Point cursor, Rect area, Size card, double scale)
+    {
+        double gap = Math.Min(Math.Round(5 * scale), Math.Min(area.Width, area.Height) / 2);
+        double width = Math.Min(Math.Round(card.Width * scale), area.Width - 2 * gap);
+        double height = Math.Min(Math.Round(card.Height * scale), area.Height - 2 * gap);
+        double x = cursor.X > area.Left + area.Width / 2 ? cursor.X - width : cursor.X;
+        double y = cursor.Y > area.Top + area.Height / 2 ? cursor.Y - height - gap : cursor.Y + gap;
+        return new Rect(Math.Clamp(x, area.Left + gap, area.Right - width - gap),
+            Math.Clamp(y, area.Top + gap, area.Bottom - height - gap), width, height);
+    }
+
+    protected override void OnDeactivated(EventArgs e)
+    {
+        base.OnDeactivated(e);
+        if (IsVisible) Close();
+    }
+
+    protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
+    {
+        base.OnPreviewMouseDown(e);
+        if (!Card.IsMouseOver) Close();
+    }
+
+    // Mouse and keyboard share a single highlight, even when an arrow moves it off the pointer.
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (!IsActive) return;
+        foreach (var item in _items)
+            if (item.IsMouseOver) { item.Focus(); return; }
+        Rows.Focus();
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        if (IsActive) Rows.Focus();
+    }
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        int i = Array.FindIndex(_items, item => item.IsKeyboardFocused);
+        switch (e.Key)
+        {
+            case Key.Escape: Close(); break;
+            case Key.Home: _items[0].Focus(); break;
+            case Key.End: _items[^1].Focus(); break;
+            case Key.Tab when Keyboard.Modifiers == ModifierKeys.Shift:
+            case Key.Up: _items[i <= 0 ? _items.Length - 1 : i - 1].Focus(); break;
+            case Key.Tab:
+            case Key.Down: _items[(i + 1) % _items.Length].Focus(); break;
+            case Key.Enter when i >= 0:
+                _items[i].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                break;
+            default: return;
+        }
+        e.Handled = true;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(nint hwnd, nint z, int x, int y, int w, int h, uint flags);
+}
