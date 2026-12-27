@@ -127,9 +127,7 @@
                             <TextBlock Style="{StaticResource Section}" Text="快捷键"/>
                             <Border Style="{StaticResource Group}">
                                 <DockPanel Style="{StaticResource Row}">
-                                    <TextBox x:Name="Hotkey" DockPanel.Dock="Right" Style="{StaticResource Field}" Width="170"
-                                             IsReadOnly="True" TextAlignment="Center" Cursor="Hand" ToolTip="按下快捷键"
-                                             InputMethod.IsInputMethodEnabled="False" PreviewKeyDown="RecordShortcut"
+                                    <TextBox x:Name="Hotkey" Style="{StaticResource Shortcut}" PreviewKeyDown="RecordShortcut"
                                              AutomationProperties.Name="输入翻译快捷键"/>
                                     <TextBlock Text="输入翻译" VerticalAlignment="Center"/>
                                 </DockPanel>
@@ -181,6 +179,37 @@
                                 </Border>
                                 <TextBlock Style="{StaticResource Note}" Text="选中文本达到最小字符长度，且语言未被排除时，显示查询图标。" Margin="3,8,0,0"/>
                             </StackPanel>
+                        </StackPanel>
+                    </TabItem>
+
+                    <TabItem Header="截图" Tag="M2 8 V5 Q2 2 5 2 H8 M16 2 H19 Q22 2 22 5 V8 M22 16 V19 Q22 22 19 22 H16 M8 22 H5 Q2 22 2 19 V16 M6 12 A6 6 0 1 0 18 12 A6 6 0 1 0 6 12 M12 10 V14 M10 12 H14">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Section}" Text="快捷键"/>
+                            <Border Style="{StaticResource Group}">
+                                <StackPanel>
+                                    <DockPanel Style="{StaticResource Row}">
+                                        <TextBox x:Name="ScreenshotKey" Style="{StaticResource Shortcut}" PreviewKeyDown="RecordShortcut"
+                                                 AutomationProperties.Name="截图翻译快捷键"/>
+                                        <TextBlock Text="截图翻译" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <Separator/>
+                                    <DockPanel Style="{StaticResource Row}">
+                                        <TextBox x:Name="OcrKey" Style="{StaticResource Shortcut}" PreviewKeyDown="RecordShortcut"
+                                                 AutomationProperties.Name="静默截图 OCR 快捷键"/>
+                                        <TextBlock Text="静默截图 OCR" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Style="{StaticResource Section}" Text="OCR 设置" Margin="3,17,0,7"/>
+                            <Border Style="{StaticResource Group}">
+                                <StackPanel>
+                                    <CheckBox x:Name="QueryOcr" Content="OCR 后自动查询"/>
+                                    <Separator/>
+                                    <CheckBox x:Name="CopyOcr" Content="自动复制识别出的文字"/>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Style="{StaticResource Note}" Margin="3,8,0,0"
+                                       Text="使用 Windows OCR 在本机识别文字。静默截图 OCR 只复制文字。"/>
                         </StackPanel>
                     </TabItem>
                 </TabControl>

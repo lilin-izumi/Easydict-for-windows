@@ -1,8 +1,10 @@
 using System;
 using System.ComponentModel;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Threading;
+using System.Windows.Media.Imaging;
+using Easydict.Capture;
 using Microsoft.Win32;
 using Easydict.Platform;
 using Easydict.Preferences;
@@ -15,7 +17,8 @@ namespace Easydict;
 public partial class App : Application
 {
     private Settings _settings = new();
-    private Hotkey? _hotkey;
+    private GlobalHotkeys _hotkeys = null!;
+    private CaptureSession _capture = null!;
     private SelectionMonitor? _selection;
     private QueryWindow _panel = null!;
     private readonly Speech _speech = new();
@@ -46,6 +49,12 @@ public partial class App : Application
         Theme.SetFontSize(_settings.FontSizeIndex);
         _panel = new QueryWindow(() => _settings, OpenSettings, Read);
         MainWindow = _panel;
+        _capture = new CaptureSession(SelectImage, (text, query) => _panel.Open(text, activate: true, autoQuery: query), Notify);
+        _panel.Surface.TextEdited += () =>
+        {
+            // Hiding an unpinned window clears its editor at the start of selection.
+            if (!_capture.Selecting) _capture.Cancel();
+        };
         _panel.WidthSaved += value =>
         {
             _settings = _settings with { PanelWidth = value };
@@ -63,20 +72,42 @@ public partial class App : Application
             Theme.SetFontSize(next.FontSizeIndex);
             _panel.FitHeight(false);
         };
+        _hotkeys = new GlobalHotkeys(OnShortcut);
         SetUpTray();
         if (_settingsDamaged) Notify("设置读取失败，请重新选择翻译服务");
-        _hotkey = new Hotkey(() =>
-        {
-            if (_dialog != null) return;
-            if (_panel.IsVisible && _panel.IsActive && _panel.Surface.Editor.IsKeyboardFocusWithin) _panel.Dismiss();
-            else OpenInput();
-        });
-        try { _hotkey.Register(_settings.Hotkey); }
-        catch (InvalidOperationException error) { Notify(error.Message); }
+        _hotkeys.Register(_settings, Notify);
         try { SetSelection(_settings.SelectionEnabled); }
         catch (Win32Exception) { Notify("无法启用划词，请在设置中重试"); }
         SystemEvents.UserPreferenceChanged += PreferenceChanged;
         if (Array.IndexOf(e.Args, "--background") < 0) OpenInput();
+    }
+
+    private void OnShortcut(Shortcut command, string key)
+    {
+        if (_dialog != null) { _dialog.RecordRegisteredShortcut(key); return; }
+        if (_capture.Selecting) return;
+        if (command != Shortcut.Input) { CaptureText(command == Shortcut.SilentOcr); return; }
+        if (_panel.IsVisible && _panel.IsActive && _panel.Surface.Editor.IsKeyboardFocusWithin) _panel.Dismiss();
+        else OpenInput();
+    }
+
+    private void CaptureText(bool silent)
+    {
+        if (_settingsDamaged && !silent) { OpenSettings(); return; }
+        _menu?.Close();
+        // Finish handling the tray click before taking the snapshot.
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (_dialog == null && !_panel.Exiting) _ = _capture.RunAsync(_settings, silent);
+        });
+    }
+
+    private async Task<BitmapSource?> SelectImage(CancellationToken token)
+    {
+        _selection?.Dismiss();
+        bool restore = _panel.BeforeCapture();
+        try { return await RegionCapture.SelectAsync(token); }
+        finally { if (restore) _panel.AfterCapture(); }
     }
 
     private void SetUpTray()
@@ -90,10 +121,13 @@ public partial class App : Application
             if (e.Button != Forms.MouseButtons.Right) return;
             if (_dialog != null) { _dialog.Activate(); return; }
             _menu?.Close();
-            _menu = new TrayMenu(_hotkey?.RegisteredShortcut ?? "", _selection != null,
-                OpenInput, TranslateClipboard, ToggleSelection, OpenSettings, () =>
+            _menu = new TrayMenu(_selection != null, (_hotkeys.Registered(Shortcut.Input), OpenInput),
+                TranslateClipboard, ToggleSelection,
+                (_hotkeys.Registered(Shortcut.Screenshot), () => CaptureText(false)),
+                (_hotkeys.Registered(Shortcut.SilentOcr), () => CaptureText(true)), OpenSettings, () =>
                 {
                     _panel.Exiting = true;
+                    _capture.Cancel();
                     Shutdown();
                 });
             _menu.Closed += (_, _) => _menu = null;
@@ -107,10 +141,23 @@ public partial class App : Application
         try
         {
             string text = TextActions.ReadClipboard();
-            if (string.IsNullOrWhiteSpace(text)) { Notify("剪贴板中没有文本"); return; }
-            _panel.Open(text, activate: true);
+            if (text.Length > 0)
+            {
+                _capture.Cancel();
+                _panel.Open(text, activate: true);
+            }
+            else if (Clipboard.GetImage() is { } image)
+            {
+                image.Freeze();
+                _ = _capture.RunAsync(_settings, silent: false, image);
+            }
+            else Notify("剪贴板中没有文本或图片");
         }
         catch (System.Runtime.InteropServices.COMException) { Notify("剪贴板正忙，请重试"); }
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException or NotSupportedException)
+        {
+            Notify("无法读取剪贴板图片");
+        }
     }
 
     private void ToggleSelection()
@@ -157,7 +204,9 @@ public partial class App : Application
         {
             _selection = new SelectionMonitor(text =>
             {
-                if (_dialog == null) _panel.Open(text);
+                if (_dialog != null || _capture.Selecting) return;
+                _capture.Cancel();
+                _panel.Open(text);
             }, () => _settings);
             _selection.ExternalPressed += _panel.DismissPassive;
         }
@@ -182,6 +231,8 @@ public partial class App : Application
 
     private void OpenInput()
     {
+        if (_capture.Selecting) return;
+        _capture.Cancel();
         _menu?.Close();
         if (_dialog != null) _dialog.Activate();
         else if (_settingsDamaged) OpenSettings();
@@ -196,6 +247,7 @@ public partial class App : Application
     private void OpenSettings()
     {
         if (_dialog != null) { _dialog.Activate(); return; }
+        _capture.Cancel();
         _panel.DialogOpen = true;
         try
         {
@@ -213,7 +265,9 @@ public partial class App : Application
 
     private void SaveSettings(Settings next)
     {
-        _hotkey!.Register(next.Hotkey);
+        bool changed = next.Hotkey != _settings.Hotkey || next.ScreenshotHotkey != _settings.ScreenshotHotkey ||
+                       next.OcrHotkey != _settings.OcrHotkey;
+        if (changed) _hotkeys.Register(next);
         try
         {
             SetSelection(next.SelectionEnabled);
@@ -222,7 +276,7 @@ public partial class App : Application
         }
         catch
         {
-            try { _hotkey.Register(_settings.Hotkey); } catch (InvalidOperationException) { }
+            if (changed) _hotkeys.Register(_settings, Notify);
             try { SetSelection(_settings.SelectionEnabled); } catch (Win32Exception) { }
             if (next.StartAtLogin != _settings.StartAtLogin)
                 try { _settings.ApplyStartup(); } catch { }
@@ -243,7 +297,8 @@ public partial class App : Application
     {
         SystemEvents.UserPreferenceChanged -= PreferenceChanged;
         _selection?.Dispose();
-        _hotkey?.Dispose();
+        _capture?.Cancel();
+        _hotkeys?.Dispose();
         _speech.Dispose();
         _tray?.Icon?.Dispose();
         _tray?.Dispose();

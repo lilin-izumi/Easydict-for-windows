@@ -117,7 +117,7 @@ internal sealed class QueryWindow : Window
         _root.Children.Add(grip);
     }
 
-    internal void Open(string? selected = null, bool activate = false)
+    internal void Open(string? selected = null, bool activate = false, bool autoQuery = true)
     {
         bool focusEditor = activate || selected == null;
         Rect? intended = null;
@@ -127,7 +127,7 @@ internal sealed class QueryWindow : Window
         Surface.Cards.Children.Clear();
         Surface.Viewport.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
         Surface.Viewport.ScrollToHome();
-        if (selected != null) _session.Submit(_getSettings());
+        if (selected != null && autoQuery) _session.Submit(_getSettings());
         if (!keep)
         {
             var cursor = MouseInput.Cursor;
@@ -177,6 +177,24 @@ internal sealed class QueryWindow : Window
     internal void DismissPassive()
     {
         if (_passive && IsVisible && !_pinned && !DialogOpen) Dismiss();
+    }
+
+    // Keep a pinned query intact while excluding it from the screen snapshot.
+    internal bool BeforeCapture()
+    {
+        if (!IsVisible) return false;
+        if (!_pinned) { Dismiss(); return false; }
+        DisableAutoCopy();
+        Hide();
+        return true;
+    }
+
+    internal void AfterCapture()
+    {
+        if (!_pinned || IsVisible || Exiting) return;
+        ShowActivated = false;
+        Show();
+        Schedule(false);
     }
 
     internal void DisableAutoCopy() => _session.DisableAutoCopy();

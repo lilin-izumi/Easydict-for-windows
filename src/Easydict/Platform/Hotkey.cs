@@ -1,25 +1,32 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Input;
 using System.Windows.Interop;
+using Easydict.Preferences;
 
 namespace Easydict.Platform;
 
-internal sealed class Hotkey : IDisposable
-{
-    private readonly HwndSource _source;
-    private readonly Action _toggle;
-    private int _active;
-    private string? _key;
-    internal string RegisteredShortcut => _key ?? "";
+internal enum Shortcut { Input, Screenshot, SilentOcr }
 
-    internal Hotkey(Action toggle)
+internal sealed class GlobalHotkeys : IDisposable
+{
+    private sealed record Binding(int Id, string Key, Shortcut Command);
+    private readonly HwndSource _source;
+    private readonly Action<Shortcut, string> _invoke;
+    private List<Binding> _active = [];
+
+    internal GlobalHotkeys(Action<Shortcut, string> invoke)
     {
-        _toggle = toggle;
-        _source = new HwndSource(new HwndSourceParameters("Easydict.Input")
+        _invoke = invoke;
+        _source = new HwndSource(new HwndSourceParameters("Easydict.Shortcuts")
             { ParentWindow = new IntPtr(-3), WindowStyle = 0 });
         _source.AddHook(Receive);
     }
+
+    internal string Registered(Shortcut command) =>
+        _active.FirstOrDefault(b => b.Command == command)?.Key ?? "";
 
     internal static (uint Modifiers, uint VirtualKey) Parse(string shortcut)
     {
@@ -38,27 +45,63 @@ internal sealed class Hotkey : IDisposable
 
     private static InvalidOperationException InvalidKey() => new("快捷键无效");
 
-    internal void Register(string shortcut)
+    // Acquire new combinations before retiring old ones. Reuse registrations when
+    // swapping shortcuts. At startup keep the available actions if one key is busy.
+    internal void Register(Settings settings, Action<string>? warn = null)
     {
-        if (_key == shortcut) return;
-        var (mods, key) = Parse(shortcut);
-        int next = _active == 1 ? 2 : 1;
-        if (!RegisterHotKey(_source.Handle, next, mods | 0x4000, key))
-            throw new InvalidOperationException($"无法注册 {shortcut}，请更换快捷键");
-        if (_active != 0) UnregisterHotKey(_source.Handle, _active);
+        var next = new List<Binding>();
+        try
+        {
+            Add(settings.Hotkey, Shortcut.Input);
+            Add(settings.ScreenshotHotkey, Shortcut.Screenshot);
+            Add(settings.OcrHotkey, Shortcut.SilentOcr);
+        }
+        catch
+        {
+            ReleaseUnused(next, _active);
+            throw;
+        }
+        ReleaseUnused(_active, next);
         _active = next;
-        _key = shortcut;
+
+        void Add(string key, Shortcut command)
+        {
+            if (key.Length == 0) return;
+            try
+            {
+                if (next.Any(b => b.Key == key)) throw new InvalidOperationException($"快捷键 {key} 重复，请更换快捷键");
+                var existing = _active.FirstOrDefault(b => b.Key == key);
+                if (existing != null) { next.Add(existing with { Command = command }); return; }
+                var (mods, vk) = Parse(key);
+                int id = 1;
+                while (_active.Any(b => b.Id == id) || next.Any(b => b.Id == id)) id++;
+                if (!RegisterHotKey(_source.Handle, id, mods | 0x4000, vk))
+                    throw new InvalidOperationException($"无法注册 {key}，请更换快捷键");
+                next.Add(new Binding(id, key, command));
+            }
+            catch (InvalidOperationException e) when (warn != null) { warn(e.Message); }
+        }
+    }
+
+    private void ReleaseUnused(List<Binding> previous, List<Binding> keep)
+    {
+        foreach (var binding in previous)
+            if (!keep.Any(b => b.Id == binding.Id)) UnregisterHotKey(_source.Handle, binding.Id);
     }
 
     private IntPtr Receive(IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled)
     {
-        if (msg == 0x312 && wp == _active) { handled = true; _toggle(); }
+        if (msg == 0x312 && _active.FirstOrDefault(b => b.Id == wp) is { } key)
+        {
+            handled = true;
+            _invoke(key.Command, key.Key);
+        }
         return 0;
     }
 
     public void Dispose()
     {
-        if (_active != 0) UnregisterHotKey(_source.Handle, _active);
+        ReleaseUnused(_active, []);
         _source.Dispose();
     }
 

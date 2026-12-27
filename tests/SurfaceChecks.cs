@@ -49,6 +49,7 @@ internal static class SurfaceChecks
 
     private static double Measure(FrameworkElement view, double width)
     {
+        view.Width = width;
         view.Measure(new Size(width, double.PositiveInfinity));
         view.Arrange(new Rect(0, 0, width, view.DesiredSize.Height));
         view.UpdateLayout();

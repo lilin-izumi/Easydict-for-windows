@@ -21,6 +21,10 @@ public partial class SettingsWindow : Window
         _current = current;
         _save = save;
         Hotkey.Text = current.Hotkey;
+        ScreenshotKey.Text = current.ScreenshotHotkey;
+        OcrKey.Text = current.OcrHotkey;
+        QueryOcr.IsChecked = current.AutoQueryOcrText;
+        CopyOcr.IsChecked = current.AutoCopyOcrText;
         Selection.IsChecked = current.SelectionEnabled;
         Scale.Value = current.FontSizeIndex;
         Minimum.Value = current.MinSelectionLength;
@@ -78,6 +82,16 @@ public partial class SettingsWindow : Window
             pages.ScrollToTop();
     }
 
+    // Registered keys arrive as WM_HOTKEY, not as a TextBox KeyDown.
+    internal void RecordRegisteredShortcut(string shortcut)
+    {
+        if (Keyboard.FocusedElement is TextBox box && (box == Hotkey || box == ScreenshotKey || box == OcrKey))
+        {
+            Error.Text = "";
+            box.Text = shortcut;
+        }
+    }
+
     private void RecordShortcut(object sender, KeyEventArgs e)
     {
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
@@ -86,6 +100,13 @@ public partial class SettingsWindow : Window
         if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or
             Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return;
 
+        var box = (TextBox)sender;
+        if (key is Key.Back or Key.Delete)
+        {
+            Error.Text = "";
+            box.Clear();
+            return;
+        }
         var mods = Keyboard.Modifiers;
         bool function = key is >= Key.F1 and <= Key.F24;
         bool letterOrDigit = key is >= Key.A and <= Key.Z or >= Key.D0 and <= Key.D9;
@@ -97,7 +118,7 @@ public partial class SettingsWindow : Window
         }
 
         Error.Text = "";
-        Hotkey.Text = (mods.HasFlag(ModifierKeys.Control) ? "Ctrl+" : "") +
+        box.Text = (mods.HasFlag(ModifierKeys.Control) ? "Ctrl+" : "") +
                       (mods.HasFlag(ModifierKeys.Alt) ? "Alt+" : "") +
                       (mods.HasFlag(ModifierKeys.Shift) ? "Shift+" : "") +
                       (key is >= Key.D0 and <= Key.D9 ? (key - Key.D0).ToString() : key.ToString());
@@ -124,6 +145,10 @@ public partial class SettingsWindow : Window
             _save(_current with
             {
                 Hotkey = Hotkey.Text,
+                ScreenshotHotkey = ScreenshotKey.Text,
+                OcrHotkey = OcrKey.Text,
+                AutoQueryOcrText = QueryOcr.IsChecked == true,
+                AutoCopyOcrText = CopyOcr.IsChecked == true,
                 SelectionEnabled = Selection.IsChecked == true,
                 FontSizeIndex = (int)Scale.Value,
                 MinSelectionLength = (int)Minimum.Value,

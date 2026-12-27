@@ -16,9 +16,9 @@ internal static class WindowChecks
 {
     public static void Run(bool live)
     {
-        if (Hotkey.Parse("Alt+A") != (1u, 65u) || Hotkey.Parse("Alt+S") != (1u, 83u) ||
-            Hotkey.Parse("Alt+Shift+S") != (5u, 83u) || Hotkey.Parse("Ctrl+Alt+T") != (3u, 84u) || Hotkey.Parse("Ctrl+1") != (2u, 49u)
-            || Hotkey.Parse("Shift+F2") != (4u, 113u)) throw new Exception("Hotkey mapping");
+        if (GlobalHotkeys.Parse("Alt+A") != (1u, 65u) || GlobalHotkeys.Parse("Alt+S") != (1u, 83u) ||
+            GlobalHotkeys.Parse("Alt+Shift+S") != (5u, 83u) || GlobalHotkeys.Parse("Ctrl+Alt+T") != (3u, 84u) || GlobalHotkeys.Parse("Ctrl+1") != (2u, 49u)
+            || GlobalHotkeys.Parse("Shift+F2") != (4u, 113u)) throw new Exception("Hotkey mapping");
 
         Theme.Apply("Light");
         var options = new Settings { YoudaoEnabled = live };
@@ -111,11 +111,37 @@ internal static class WindowChecks
     public static void Input()
     {
         var panel = new QueryWindow(() => new Settings { YoudaoEnabled = false }, () => { }, _ => { }) { Opacity = 0 };
-        using var hotkey = new Hotkey(() => panel.Open());
+        using var hotkey = new GlobalHotkeys((_, _) => panel.Open());
         try
         {
-            hotkey.Register("Ctrl+Alt+Shift+F18");
-            hotkey.Register("Ctrl+Alt+Shift+F19");
+            var shortcuts = new Settings { Hotkey = "Ctrl+Alt+Shift+F18",
+                ScreenshotHotkey = "Ctrl+Alt+Shift+F19", OcrHotkey = "Ctrl+Alt+Shift+F20" };
+            hotkey.Register(shortcuts);
+            hotkey.Register(shortcuts with { ScreenshotHotkey = shortcuts.Hotkey, Hotkey = shortcuts.ScreenshotHotkey });
+            try
+            {
+                hotkey.Register(shortcuts with { ScreenshotHotkey = "Ctrl+Alt+Shift+F21", OcrHotkey = shortcuts.Hotkey });
+                throw new Exception("Duplicate shortcuts accepted");
+            }
+            catch (InvalidOperationException) { }
+            if (hotkey.Registered(Shortcut.Input) != shortcuts.ScreenshotHotkey ||
+                hotkey.Registered(Shortcut.Screenshot) != shortcuts.Hotkey ||
+                hotkey.Registered(Shortcut.SilentOcr) != shortcuts.OcrHotkey)
+                throw new Exception("Shortcut swap or rollback failed");
+            hotkey.Register(shortcuts with { Hotkey = "Ctrl+Alt+Shift+F21", OcrHotkey = "" });
+            if (hotkey.Registered(Shortcut.SilentOcr) != "") throw new Exception("Cleared shortcut still active");
+            panel.Open("OCR sample", activate: true, autoQuery: false);
+            Pump(100);
+            if (panel.Surface.Query != "OCR sample" || !panel.Surface.Editor.IsKeyboardFocusWithin)
+                throw new Exception("Preview should open in the editor");
+            panel.Surface.Pin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (!panel.BeforeCapture() || panel.IsVisible) throw new Exception("Pinned panel in capture");
+            panel.AfterCapture();
+            Pump(70);
+            if (!panel.IsVisible || panel.Surface.Query != "OCR sample")
+                throw new Exception("Capture lost the pinned query");
+            panel.Surface.Pin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (panel.BeforeCapture() || panel.IsVisible) throw new Exception("Unpinned panel in capture");
             panel.Open("clipboard sample", activate: true);
             Pump(120);
             if (!panel.Surface.Editor.IsKeyboardFocusWithin || panel.Surface.Query != "clipboard sample")

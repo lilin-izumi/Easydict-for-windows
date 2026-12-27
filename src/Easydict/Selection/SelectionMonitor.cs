@@ -124,7 +124,7 @@ public sealed class SelectionMonitor : IDisposable
             Dismiss();
     }
 
-    private void Dismiss()
+    internal void Dismiss()
     {
         _revision++;
         _candidate = null;

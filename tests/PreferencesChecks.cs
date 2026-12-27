@@ -10,7 +10,7 @@ namespace Easydict.Tests;
 
 internal static class PreferencesChecks
 {
-    private static readonly string[] Names = ["General", "Services", "Translation", "Selection"];
+    private static readonly string[] Names = ["General", "Services", "Translation", "Selection", "Screenshot"];
 
     internal static void Run(bool render)
     {
@@ -49,6 +49,7 @@ internal static class PreferencesChecks
             if (original != Application.Current.Resources["Panel"] || dialog.Resources["Panel"] == null ||
                 original.ToString() == dialog.Resources["Panel"].ToString())
                 throw new Exception("Appearance should only preview in the dialog");
+            dialog.Tabs.SelectedIndex = 3;
             dialog.Selection.IsChecked = false;
             Layout(dialog.Width, dialog.Height);
             if (dialog.Rules.Visibility != Visibility.Collapsed) throw new Exception("Inactive selection rules");
@@ -78,11 +79,17 @@ internal static class PreferencesChecks
             dialog.Tabs.SelectedIndex = 3;
             dialog.NoEnglish.IsChecked = true;
             dialog.Minimum.Value = 15;
+            dialog.Tabs.SelectedIndex = 4;
+            dialog.ScreenshotKey.Text = "Alt+E";
+            dialog.OcrKey.Text = "";
+            dialog.QueryOcr.IsChecked = false;
+            dialog.CopyOcr.IsChecked = true;
             dialog.Done.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (dialog.IsVisible) dialog.Close();
         }, DispatcherPriority.Loaded);
         var expected = original with { FontSizeIndex = 4, YoudaoEnabled = false, AutoQueryPastedText = true,
-            AutoCopyFirst = true, ExcludeEnglish = true, MinSelectionLength = 15 };
+            AutoCopyFirst = true, ExcludeEnglish = true, MinSelectionLength = 15, ScreenshotHotkey = "Alt+E",
+            OcrHotkey = "", AutoQueryOcrText = false, AutoCopyOcrText = true };
         if (dialog.ShowDialog() != true || saved != expected) throw new Exception("Preferences did not round-trip");
         var cancel = new SettingsWindow(original, _ => throw new Exception("Cancel wrote changes"))
             { Opacity = 0, ShowActivated = false };

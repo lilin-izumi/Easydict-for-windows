@@ -13,14 +13,18 @@ internal sealed partial class TrayMenu : Window
 {
     private readonly ButtonBase[] _items;
 
-    internal TrayMenu(string hotkey, bool selectionEnabled, Action input, Action paste,
-        Action toggleSelection, Action settings, Action exit)
+    internal TrayMenu(bool selectionEnabled, (string Key, Action Run) input, Action paste, Action toggleSelection,
+        (string Key, Action Run) screenshot, (string Key, Action Run) silentOcr, Action settings, Action exit)
     {
         InitializeComponent();
-        AutomationProperties.SetAcceleratorKey(Input, hotkey);
+        AutomationProperties.SetAcceleratorKey(Input, input.Key);
+        AutomationProperties.SetAcceleratorKey(Screenshot, screenshot.Key);
+        AutomationProperties.SetAcceleratorKey(SilentOcr, silentOcr.Key);
         Selection.IsChecked = selectionEnabled;
-        _items = [Input, Paste, Selection, Preferences, Exit];
-        Bind(Input, input);
+        _items = [Input, Paste, Selection, Screenshot, SilentOcr, Preferences, Exit];
+        Bind(Input, input.Run);
+        Bind(Screenshot, screenshot.Run);
+        Bind(SilentOcr, silentOcr.Run);
         Bind(Paste, paste);
         Bind(Selection, toggleSelection);
         Bind(Preferences, settings);

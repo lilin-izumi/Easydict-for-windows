@@ -169,6 +169,15 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <Style x:Key="Shortcut" TargetType="TextBox" BasedOn="{StaticResource Field}">
+        <Setter Property="DockPanel.Dock" Value="Right"/>
+        <Setter Property="Width" Value="170"/>
+        <Setter Property="IsReadOnly" Value="True"/>
+        <Setter Property="TextAlignment" Value="Center"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="ToolTip" Value="按下快捷键，退格键清除"/>
+        <Setter Property="InputMethod.IsInputMethodEnabled" Value="False"/>
+    </Style>
     <Style TargetType="Button">
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Width" Value="74"/>

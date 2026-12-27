@@ -34,6 +34,7 @@ internal static class Program
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         IconChecks.Run();
         RegionCaptureChecks.Run();
+        CaptureSessionChecks.Run();
         LocalOcrChecks.Run(Array.IndexOf(args, "--ocr") >= 0);
         TrayMenuChecks.Run(Array.IndexOf(args, "--render") >= 0);
         ClipboardChecks.Run();
