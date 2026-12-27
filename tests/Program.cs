@@ -47,7 +47,11 @@ internal static class Program
             WindowChecks.Run(live);
             ExpansionChecks.Run();
         }
-        if (Array.IndexOf(args, "--input") >= 0) WindowChecks.Input();
+        if (Array.IndexOf(args, "--input") >= 0)
+        {
+            TrayMenuChecks.Input();
+            WindowChecks.Input();
+        }
         app.Shutdown();
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
@@ -12,6 +13,7 @@ namespace Easydict.UI;
 internal sealed partial class TrayMenu : Window
 {
     private readonly ButtonBase[] _items;
+    private MouseInput? _mouse;
 
     internal TrayMenu(bool selectionEnabled, (string Key, Action Run) input, Action paste, Action toggleSelection,
         (string Key, Action Run) screenshot, (string Key, Action Run) silentOcr, Action settings, Action exit)
@@ -55,8 +57,30 @@ internal sealed partial class TrayMenu : Window
         Show();
         if (!IsVisible) return;
         Place();
-        if (IsActive || Activate()) Rows.Focus();
-        else Close();
+        if (!IsActive && !Activate()) { Close(); return; }
+        Rows.Focus();
+        if (!IsVisible) return;
+
+        // A click on a non-activating surface (including parts of the taskbar)
+        // sends neither a WPF mouse event nor a reliable Deactivated notification.
+        try { _mouse = new MouseInput(OnButton); }
+        catch (Win32Exception) { /* Deactivation, shadow clicks and Escape still work. */ }
+    }
+
+    private void OnButton(MouseInput.Button button, Point point, long _)
+    {
+        if (!IsVisible || button is not (MouseInput.Button.Down or MouseInput.Button.OtherDown) ||
+            !double.IsFinite(point.X)) return;
+        var local = Card.PointFromScreen(point);
+        if (local.X < 0 || local.Y < 0 || local.X >= Card.ActualWidth || local.Y >= Card.ActualHeight)
+            Close();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _mouse?.Dispose();
+        _mouse = null;
+        base.OnClosed(e);
     }
 
     // Keep the visible card inside the work area. Its transparent shadow can overlap the taskbar.

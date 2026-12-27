@@ -8,7 +8,7 @@
 | Feature/Screenshot/ScreenshotOverlayView.swift、Screenshot+EventMonitor.swift | Capture/RegionCapture.cs | 按物理像素在内存中定格虚拟桌面，框选后只保留独立的裁剪图供识别。Esc、右键、失焦或过小选区取消。不保存图片或上次区域。 |
 | Service/Providers/Apple、Query/BackgroundQuery.swift | Capture/LocalOcr.cs | 用 Windows.Media.Ocr 代替 Apple Vision。使用已安装的中英文识别包，优先中英混排，纯英文优先使用英语结果。仅在本机识别，保留原有换行，识别限时 10 秒。 |
 | Feature/Shortcut/Model/ShortcutManager+Default.swift、Configuration/Defaults/Defaults+Keys.swift | Preferences/Settings.cs、Platform/Hotkey.cs | Option 映射为 Alt。输入翻译、截图翻译、静默截图 OCR 默认分别为 Alt+A、Alt+S、Alt+Shift+S。读取旧版配置时仅将旧默认值 Ctrl+Alt+T 迁到 Alt+A，已有其他输入快捷键保留。按退格键清除快捷键。启动时被占用的组合不显示在托盘菜单内，仍可点击菜单项执行。 |
-| App/EasydictApp.swift、View/Menu/MenuItemView.swift、View/Query/Controls/LanguageButton.swift | UI/TrayMenu.xaml、UI/Controls.xaml、App.xaml.cs | 原版使用 macOS 系统菜单。Windows 使用 WPF 自绘托盘菜单与语向菜单，浅深色下均以中性灰高亮，托盘增加自动划词开关。剪贴板翻译仅在主动触发时读取内容。优先取文本，没有文本时识别图片。 |
+| App/EasydictApp.swift、View/Menu/MenuItemView.swift、View/Query/Controls/LanguageButton.swift | UI/TrayMenu.xaml、UI/Controls.xaml、App.xaml.cs | 原版使用 macOS 系统菜单。Windows 使用 WPF 自绘托盘菜单与语向菜单，浅深色下均以中性灰高亮，托盘增加自动划词开关。菜单打开时与划词共用 Windows 原始鼠标输入。点击菜单外部即可收起，目标应用仍能收到点击。关闭划词时只在菜单显示期间监听鼠标。剪贴板翻译仅在主动触发时读取内容。优先取文本，没有文本时识别图片。 |
 | View/Query/Session/QueryResults.swift、View/Query/QueryViewController.swift | UI/QuerySession.cs、UI/QuerySurface.xaml.cs | 自动查询粘贴文本和自动复制首条译文默认关闭。按服务排列顺序取首行，等待最终成功结果。若查询期间已复制其他内容，跳过本次自动复制。 |
 | View/Query/Window/QueryWindow.swift、QueryWindowManager.swift | UI/QueryWindow.cs、App.xaml.cs | 输入与悬停共用浮窗。悬停查看保留原应用焦点，用户点击后才激活。未固定时点击外部收起。 |
 | View/Query/Window/QueryWindowMetrics.swift、QueryWindowLayout.swift | UI/QueryWindow.cs | Windows 初始宽度 420 DIP，最小宽 360，侧边拖动调宽。输入区至少 65，操作条高 32。合并 80 毫秒内的结果更新，以 180 毫秒的缓出曲线同步调整浮窗高度和位置。WPF 预留移动范围，让面板和阴影一起移动，文字保持原尺寸。首屏定位、拖动或系统关闭动画时直接调整。仅当最终高度受限时显示滚动条。 |
@@ -34,7 +34,7 @@
 | --- | --- |
 | `--render` | 用固定样例渲染深浅色、窄窗口、多服务卡片、托盘和语向菜单、五个设置页到 artifacts/ |
 | `--window` | 在真实 WPF 窗口逐帧检查展开、流式追加、长文滚动、折叠和中断重开，验证焦点及设置页 |
-| `--input` | 短暂获取焦点，验证热键注册、重新绑定、输入、Enter 呈现及 Esc 收起 |
+| `--input` | 短暂获取焦点，验证托盘菜单外部点击、重复打开、失焦、热键注册、重新绑定、输入、Enter 呈现及 Esc 收起 |
 | `--background` | 验证后台启动与关闭。临时创建托盘图标并注册系统事件 |
 | `--ocr` | 用内存中绘制的中英文样图测试本机已安装的 Windows OCR 引擎，不访问真实桌面 |
 | `--online` | 用固定样例 good 和 This is a short sentence. 访问有道，检查窗口结果及尺寸。无需私人密钥 |

@@ -10,32 +10,42 @@ namespace Easydict.Selection;
 /// <summary>Receive mouse button notifications without intercepting or delaying other applications' input.</summary>
 internal sealed class MouseInput : IDisposable
 {
-    internal enum Button { Down, Up, Dismiss }
+    internal enum Button { Down, Up, OtherDown, Dismiss }
 
-    private readonly HwndSource _sink;
-    private readonly Action<Button, Point, long> _onButton;
+    // Windows allows only one raw mouse target per process. Both subscribers
+    // live on the application dispatcher, and the last one releases the HWND.
+    private static HwndSource? _sink;
+    private static event Action<Button, Point, long>? Buttons;
+    private Action<Button, Point, long>? _onButton;
     private const uint InputSink = 0x100, Remove = 1;
     private static readonly uint PacketSize = (uint)Marshal.SizeOf<MousePacket>();
     private static readonly uint HeaderSize = (uint)Marshal.SizeOf<Header>();
 
     internal MouseInput(Action<Button, Point, long> onButton)
     {
+        _sink ??= CreateSink();
         _onButton = onButton;
-        _sink = new HwndSource(new HwndSourceParameters("Selection")
+        Buttons += Forward;
+    }
+
+    private void Forward(Button button, Point point, long time) => _onButton?.Invoke(button, point, time);
+
+    private static HwndSource CreateSink()
+    {
+        var sink = new HwndSource(new HwndSourceParameters("MouseInput")
         {
             ParentWindow = new nint(-3), // HWND_MESSAGE
             WindowStyle = 0
         });
-        _sink.AddHook(OnMessage);
-        if (!RegisterRawInputDevices(new Device(InputSink, _sink.Handle), 1, (uint)Marshal.SizeOf<Device>()))
-        {
-            var error = Marshal.GetLastWin32Error();
-            _sink.Dispose();
-            throw new Win32Exception(error);
-        }
+        sink.AddHook(OnMessage);
+        if (RegisterRawInputDevices(new Device(InputSink, sink.Handle), 1, (uint)Marshal.SizeOf<Device>()))
+            return sink;
+        var error = Marshal.GetLastWin32Error();
+        sink.Dispose();
+        throw new Win32Exception(error);
     }
 
-    private nint OnMessage(nint window, int message, nint wParam, nint lParam, ref bool handled)
+    private static nint OnMessage(nint window, int message, nint wParam, nint lParam, ref bool handled)
     {
         const int WmInput = 0xFF;
         const uint RidInput = 0x10000003;
@@ -48,17 +58,23 @@ internal sealed class MouseInput : IDisposable
         return 0;
     }
 
-    private void DispatchButtons(ushort buttons, Point point, long time)
+    internal static void DispatchButtons(ushort buttons, Point point, long time)
     {
+        // Snapshot before queuing. A tray click must never reach a menu opened by
+        // that same click, even if the dispatcher processes the notification later.
+        var notify = Buttons;
+        if (_sink == null || notify == null) return;
+        const int pressMask = 0x0001 | 0x0004 | 0x0010 | 0x0040 | 0x0100; // left, right, middle, X1, X2
         // Raw input reports the physical button even for left-handed users.
         var swapped = GetSystemMetrics(23) != 0;
         var down = swapped ? 4 : 1;
         var up = swapped ? 8 : 2;
         _sink.Dispatcher.InvokeAsync(() =>
         {
-            if ((buttons & down) != 0) _onButton(Button.Down, point, time);
-            if ((buttons & up) != 0) _onButton(Button.Up, point, time);
-            if ((buttons & ~(down | up)) != 0) _onButton(Button.Dismiss, point, time);
+            if ((buttons & down) != 0) notify(Button.Down, point, time);
+            if ((buttons & up) != 0) notify(Button.Up, point, time);
+            if ((buttons & pressMask & ~down) != 0) notify(Button.OtherDown, point, time);
+            else if ((buttons & ~(down | up)) != 0) notify(Button.Dismiss, point, time);
         }, DispatcherPriority.Input);
     }
 
@@ -85,9 +101,14 @@ internal sealed class MouseInput : IDisposable
 
     public void Dispose()
     {
+        if (_onButton == null) return;
+        _onButton = null;
+        Buttons -= Forward;
+        if (Buttons != null || _sink == null) return;
         RegisterRawInputDevices(new Device(Remove, 0), 1, (uint)Marshal.SizeOf<Device>());
         _sink.RemoveHook(OnMessage);
         _sink.Dispose();
+        _sink = null;
     }
 
     [StructLayout(LayoutKind.Sequential)]

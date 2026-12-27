@@ -3,7 +3,10 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Shapes;
+using System.Windows.Threading;
+using Easydict.Selection;
 using Easydict.UI;
 
 namespace Easydict.Tests;
@@ -53,6 +56,79 @@ internal static class TrayMenuChecks
                 if (called != index) throw new Exception("Unexpected tray menu command");
             }
         }
+    }
+
+    // Use real menu windows with synthetic raw button packets. Never click
+    // another application or move the user's pointer.
+    internal static void Input()
+    {
+        static void Flush() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+        static void Send(ushort flags, Point at) =>
+            MouseInput.DispatchButtons(flags, at, Environment.TickCount64);
+        int commands = 0;
+        void RunCommand() => commands++;
+        TrayMenu Open(bool selection)
+        {
+            var menu = new TrayMenu(selection, ("Alt+A", RunCommand), RunCommand, RunCommand,
+                ("Alt+S", RunCommand), ("Alt+Shift+S", RunCommand), RunCommand, RunCommand) { Opacity = 0 };
+            menu.ShowAtCursor();
+            Flush();
+            if (!menu.IsVisible || !menu.IsActive) throw new Exception("Tray menu failed to open");
+            return menu;
+        }
+
+        foreach (bool enabled in new[] { false, true })
+        {
+            int received = 0;
+            using var listener = enabled ? new MouseInput((_, _, _) => received++) : null;
+            foreach (ushort button in new ushort[] { 1, 4, 16, 64, 256 })
+            {
+                var menu = Open(enabled);
+                var outside = menu.Card.PointToScreen(new Point(-50, -50));
+                Send(button, menu.Input.PointToScreen(new Point(12, 12)));
+                Send(8, outside); // Right button up, including the click that opened the menu.
+                Send(0x400, outside); // Wheel.
+                Flush();
+                if (!menu.IsVisible) throw new Exception("A click inside, release or wheel dismissed the menu");
+
+                Send(button, outside);
+                Flush();
+                if (menu.IsVisible || commands != 0)
+                    throw new Exception("Outside press without deactivation must only close the menu");
+            }
+            var previous = Open(enabled);
+            var shadow = previous.Card.PointToScreen(new Point(-4, 20));
+            Send(4, shadow);
+            previous.Close();
+            var replacement = Open(enabled);
+            Send(1, replacement.Card.PointToScreen(new Point(-4, 20)));
+            Flush();
+            if (replacement.IsVisible || commands != 0)
+                throw new Exception("The tray shadow should count as outside");
+
+            int count = received;
+            Send(1, shadow);
+            Flush();
+            if (enabled && received != count + 1)
+                throw new Exception("Closing a tray menu stopped the selection listener");
+
+            var escape = Open(enabled);
+            escape.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(escape)!,
+                Environment.TickCount, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            if (escape.IsVisible || commands != 0) throw new Exception("Escape must only close the menu");
+        }
+
+        var active = Open(false);
+        var other = new Window { Width = 20, Height = 20, ShowInTaskbar = false, Opacity = 0 };
+        try
+        {
+            other.Show();
+            other.Activate();
+            Flush();
+            if (active.IsVisible || commands != 0) throw new Exception("Switching windows left the tray menu open");
+        }
+        finally { other.Close(); }
+        Console.WriteLine("Tray outside presses, shared mouse input, reopen, Escape and focus loss passed");
     }
 
     private static void CheckPositions(Size size)
