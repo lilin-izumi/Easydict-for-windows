@@ -1,5 +1,8 @@
 using System;
 using System.Diagnostics;
+using System.Threading.Tasks;
+using System.Windows.Media.Imaging;
+using Easydict.Capture;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -140,6 +143,7 @@ internal static class WindowChecks
             Pump(70);
             if (!panel.IsVisible || panel.Surface.Query != "OCR sample")
                 throw new Exception("Capture lost the pinned query");
+            CheckOcrInterruption(panel);
             panel.Surface.Pin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (panel.BeforeCapture() || panel.IsVisible) throw new Exception("Unpinned panel in capture");
             panel.Open("clipboard sample", activate: true);
@@ -174,6 +178,35 @@ internal static class WindowChecks
             Console.WriteLine("Hotkey registration, hover to input focus, Enter and Escape passed");
         }
         finally { panel.Exiting = true; panel.Close(); }
+    }
+
+    private static void CheckOcrInterruption(QueryWindow panel)
+    {
+        var sample = BitmapSource.Create(12, 12, 96, 96, PixelFormats.Bgr32, null, new byte[576], 48);
+        sample.Freeze();
+        var pending = new TaskCompletionSource<string>();
+        int presentations = 0;
+        var session = new CaptureSession(_ => Task.FromResult<BitmapSource?>(sample),
+            (_, _) => presentations++, _ => throw new Exception("Unexpected OCR error"))
+        { Recognize = (_, _) => pending.Task };
+        panel.CancelPendingOcr += session.CancelRecognition;
+        try
+        {
+            foreach (bool dismiss in new[] { false, true })
+            {
+                if (dismiss) panel.Surface.Editor.Clear();
+                pending = new TaskCompletionSource<string>();
+                var task = session.RunAsync(new Settings(), silent: false);
+                if (dismiss) panel.Dismiss();
+                else panel.Surface.Swap(null, null);
+                pending.SetResult("obsolete");
+                Pump(60);
+                if (!task.IsCompletedSuccessfully || presentations != 0)
+                    throw new Exception("Late OCR replaced a newer query or reopened the dismissed window");
+            }
+        }
+        finally { panel.CancelPendingOcr -= session.CancelRecognition; }
+        panel.Open("restored", activate: true, autoQuery: false);
     }
 
     // Check each frame, including loading and the interval between the result and a resize.

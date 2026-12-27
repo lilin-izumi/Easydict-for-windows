@@ -50,11 +50,7 @@ public partial class App : Application
         _panel = new QueryWindow(() => _settings, OpenSettings, Read);
         MainWindow = _panel;
         _capture = new CaptureSession(SelectImage, (text, query) => _panel.Open(text, activate: true, autoQuery: query), Notify);
-        _panel.Surface.TextEdited += () =>
-        {
-            // Hiding an unpinned window clears its editor at the start of selection.
-            if (!_capture.Selecting) _capture.Cancel();
-        };
+        _panel.CancelPendingOcr += _capture.CancelRecognition;
         _panel.WidthSaved += value =>
         {
             _settings = _settings with { PanelWidth = value };

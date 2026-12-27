@@ -35,6 +35,7 @@ internal sealed class QueryWindow : Window
     private double _width;
     internal bool DialogOpen { get; set; }
     internal bool Exiting { get; set; }
+    internal event Action? CancelPendingOcr;
     internal event Action<double>? WidthSaved;
     internal event Action<int>? FontSizeChanged;
 
@@ -58,14 +59,14 @@ internal sealed class QueryWindow : Window
         _root.Children.Add(Surface);
         Content = _root;
         _session = new QuerySession(Surface, Schedule, read);
-        Surface.Submit += () => _session.Submit(_getSettings());
+        Surface.Submit += Submit;
         Surface.Pasted += () =>
         {
             var settings = _getSettings();
-            if (IsVisible && settings.AutoQueryPastedText) _session.Submit(settings);
+            if (IsVisible && settings.AutoQueryPastedText) Submit();
         };
         Surface.Speak += read;
-        Surface.TextEdited += () => { _session.Cancel(); Schedule(false); };
+        Surface.TextEdited += () => { CancelPendingOcr?.Invoke(); _session.Cancel(); Schedule(false); };
         Surface.Gear.Click += (_, _) => openSettings();
         Surface.Pin.Click += (_, _) => TogglePin();
         Surface.Bar.MouseLeftButtonDown += (_, e) =>
@@ -206,8 +207,15 @@ internal sealed class QueryWindow : Window
         Schedule(false);
     }
 
+    private void Submit()
+    {
+        CancelPendingOcr?.Invoke();
+        _session.Submit(_getSettings());
+    }
+
     internal void Dismiss()
     {
+        CancelPendingOcr?.Invoke();
         EndPassive();
         _refresh?.Abort();
         _refresh = null;
@@ -233,7 +241,7 @@ internal sealed class QueryWindow : Window
         else if (Keyboard.Modifiers != ModifierKeys.Control) return;
         else if (e.Key is Key.OemMinus or Key.Subtract) FontSizeChanged?.Invoke(-1);
         else if (e.Key == Key.P) TogglePin();
-        else if (e.Key == Key.R) _session.Submit(_getSettings());
+        else if (e.Key == Key.R) Submit();
         else if (e.Key == Key.T) Surface.Swap(null,null);
         else if (e.Key == Key.K) { Surface.Editor.Clear(); Surface.Editor.Focus(); }
         else if (e.Key == Key.I) Surface.Editor.Focus();

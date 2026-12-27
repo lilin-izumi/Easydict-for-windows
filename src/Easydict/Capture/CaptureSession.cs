@@ -33,6 +33,12 @@ internal sealed class CaptureSession(
 
     internal void Cancel() => _current?.Cancel();
 
+    internal void CancelRecognition()
+    {
+        // BeforeCapture deliberately hides and clears an unpinned query.
+        if (!Selecting) Cancel();
+    }
+
     internal async Task RunAsync(Settings settings, bool silent, BitmapSource? image = null)
     {
         if (Selecting) return;
@@ -64,7 +70,10 @@ internal sealed class CaptureSession(
             }
             // QuerySession.finishRecognition leaves a recognized link in the editor for review.
             if (!silent && !request.IsCancellationRequested)
+            {
+                _current = null;
                 present(text, settings.AutoQueryOcrText && !IsLink(text));
+            }
         }
         catch (OperationCanceledException) { }
         catch (Exception e)
