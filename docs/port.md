@@ -19,7 +19,7 @@
 | View/Query/Session/QuerySession.swift | UI/QuerySession.cs | 同步发起两路请求，独立显示、重试和折叠。换词、收起、切换服务时取消旧请求并丢弃迟到的结果。 |
 | View/Appearance/QueryColors.swift、App/Localizable.xcstrings | UI/Theme.cs、Preferences/SettingsWindow.xaml | 采用原版配色和中文术语。按本版范围合并相关设置。 |
 | View/Settings/SettingsView.swift、View/Settings/Tabs/ | Preferences/SettingsWindow.xaml、SettingsControls.xaml、UI/Theme.cs | 按原版顺序保留通用、服务、翻译、划词、截图。原版 960 × 720 的内容在 Windows 精简为 630 × 476 DIP。两项服务同页直接配置。开关、滑块和输入焦点跟随 Windows 强调色。外观在设置窗口内预览，点完成后再应用。 |
-| View/Settings/Tabs/GeneralTab.swift、Configuration/AppConfiguration.swift | UI/Theme.cs、UI/QueryWindow.cs | 输入和译文使用 100% 到 140% 的五档字号。设置页用轨道上的五个圆点标出各档，支持点击、拖动或在查询窗口用 Ctrl 加减号调节。识别语言和固定图钉保留原作 #007AFF。 |
+| View/Settings/Tabs/GeneralTab.swift、Configuration/AppConfiguration.swift | UI/Theme.cs、UI/QueryWindow.cs | 输入和译文使用 100% 到 140% 的五档字号。设置页用轨道内的小圆点标出档位，当前档由滑块标示，支持点击、拖动或在查询窗口用 Ctrl 加减号调节。识别语言和固定图钉保留原作 #007AFF。 |
 | View/Settings/Tabs/SelectionTab.swift、Feature/Selection/PopButtonController.swift | Selection/SelectionMonitor.cs | 按可见字符计数。空选区总是跳过，最小长度取 1–50。按本地语向推断排除简体中文或英语，纯数字等无中英文特征的内容归入英语。此筛选仅影响自动划词。 |
 | View/Window/PopButtonWindow.swift、Feature/Selection | Selection/ | 不抢焦点的 23 × 23 DIP 角标，右移 18、下移 12。只使用系统公开选区，忽略密码框、空选区及超过 16,384 个 UTF-16 单元的选区。 |
 | Query/Language/TranslationLanguage.swift | UI/QuerySurface.xaml.cs | 仅实现中英双向，按字符比例推断，混合文本可手动纠正。 |

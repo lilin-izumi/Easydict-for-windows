@@ -50,7 +50,7 @@ public partial class SettingsWindow : Window
         Dark.Checked += PreviewAppearance;
     }
 
-    // Place dots behind the rail at the thumb's five actual stopping points.
+    // Keep each dot inside the rail and leave the selected thumb unmarked.
     private void UpdateScaleStops()
     {
         if (Scale.Template?.FindName("PART_Track", Scale) is not Track { Thumb: { } thumb } track) return;
@@ -62,7 +62,9 @@ public partial class SettingsWindow : Window
                 ScaleStops.Children.Add(new Ellipse { Width = diameter, Height = diameter });
             var dot = (Ellipse)ScaleStops.Children[i];
             Canvas.SetLeft(dot, (thumb.ActualWidth - diameter) / 2 + travel * i / Scale.Maximum);
-            dot.SetResourceReference(Shape.FillProperty, i < Scale.Value ? "Accent" : "Track");
+            dot.Visibility = i == Scale.Value ? Visibility.Hidden : Visibility.Visible;
+            if (i < Scale.Value) dot.Fill = Brushes.White;
+            else dot.SetResourceReference(Shape.FillProperty, "Faint");
         }
     }
 

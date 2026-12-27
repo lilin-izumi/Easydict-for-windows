@@ -57,8 +57,9 @@
                                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                                 <TextBlock Text="A" FontSize="11" VerticalAlignment="Center"/>
                                                 <Grid Margin="10,0">
-                                                    <Canvas x:Name="ScaleStops" Height="8" VerticalAlignment="Center" IsHitTestVisible="False"/>
                                                     <Slider x:Name="Scale" Minimum="0" Maximum="4" TickFrequency="1" AutomationProperties.Name="字体大小"/>
+                                                    <Canvas x:Name="ScaleStops" Height="2" VerticalAlignment="Center" Opacity=".8"
+                                                            UseLayoutRounding="False" IsHitTestVisible="False"/>
                                                 </Grid>
                                                 <TextBlock Text="A" FontSize="17" VerticalAlignment="Center"/>
                                             </StackPanel>

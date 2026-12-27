@@ -78,6 +78,15 @@ internal static class PreferencesChecks
         {
             if (i > 0) Slider.IncreaseSmall.Execute(null, slider);
             slider.UpdateLayout();
+            // The 4 DIP rail must keep a continuous outer edge on both sides.
+            for (int j = 0; j < stops.Children.Count; j++)
+            {
+                var mark = (Ellipse)stops.Children[j];
+                var top = mark.TranslatePoint(new Point(), track).Y - track.ActualHeight / 2;
+                if (mark.Visibility != (i == j ? Visibility.Hidden : Visibility.Visible) ||
+                    mark.ActualHeight <= 0 || top <= -2 || top + mark.ActualHeight >= 2)
+                    throw new Exception($"Font size dot {j} must stay inside the rail and off the thumb");
+            }
             var dot = (Ellipse)stops.Children[i];
             var center = dot.TranslatePoint(new Point(dot.ActualWidth / 2, dot.ActualHeight / 2), track);
             var thumb = track.Thumb;
