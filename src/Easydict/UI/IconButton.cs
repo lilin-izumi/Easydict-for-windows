@@ -32,8 +32,7 @@ public sealed class IconButton : Button
                 "swap" => "M3 8 H21 L16 3 M21 16 H3 L8 21",
                 "pin" => "M7,3 L19,3 L17,6 L17,11 L21,15 L3,15 L7,11 Z M12,15 V22",
                 "settings" => "M5,3 H19 A3.6,3.6 0 0 1 19,10 H5 A3.6,3.6 0 0 1 5,3 Z M5,14 H19 A3.6,3.6 0 0 1 19,21 H5 A3.6,3.6 0 0 1 5,14 Z M6,6.5 h1 M17,17.5 h1",
-                "down" => "M4 8 L12 16 L20 8",
-                "left" => "M15 4 L7 12 L15 20",
+                "left" => "M16 4 L8 12 L16 20",
                 "retry" => "M20 4 V10 H14 M20 10 A8.5 8.5 0 1 0 20 15",
                 _ => throw new ArgumentException(value)
             };

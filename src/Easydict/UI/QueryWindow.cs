@@ -29,7 +29,7 @@ internal sealed class QueryWindow : Window
     private readonly IntPtr _handle;
     private readonly DispatcherTimer _resultTimer = new(DispatcherPriority.DataBind)
         { Interval = TimeSpan.FromMilliseconds(80) };
-    private bool? _pendingStream;
+    private ResultChange? _pendingResult;
     private ThicknessAnimationUsingKeyFrames? _motion;
     private bool _dragging;
     private bool _placing;
@@ -38,7 +38,7 @@ internal sealed class QueryWindow : Window
     private IntPtr _readingWindow;
     private readonly DispatcherTimer _foregroundCheck = new() { Interval = TimeSpan.FromMilliseconds(180) };
     private double _width;
-    internal bool IsResizingContent => _motion != null || _pendingStream.HasValue;
+    internal bool IsResizingContent => _motion != null || _pendingResult.HasValue;
     internal bool DialogOpen { get; set; }
     internal bool Exiting { get; set; }
     internal event Action? CancelPendingOcr;
@@ -279,7 +279,7 @@ internal sealed class QueryWindow : Window
         _refresh?.Abort();
         _refresh = null;
         _resultTimer.Stop();
-        _pendingStream = null;
+        _pendingResult = null;
         if (_motion == null) return;
         var margin = _root.Margin;
         _motion = null;
@@ -310,21 +310,28 @@ internal sealed class QueryWindow : Window
 
     // QueryWindowLayout.schedule: collect one 80 ms batch, never reset the timer
     // on each token. While moving, finish the current frame change before measuring again.
-    private void ScheduleResult(bool stream)
+    internal void ScheduleResult(ResultChange change)
     {
         if (!IsVisible || _refresh != null) return;
         if (_dragging) { ScheduleImmediate(); return; }
+        if (change == ResultChange.Toggle)
+        {
+            // A click should respond immediately, even halfway through a resize.
+            CancelResize(keepFrame: true);
+            FitHeight(false);
+            return;
+        }
         // A full dictionary result takes precedence over an incremental update.
-        _pendingStream = (_pendingStream ?? true) && stream;
+        if (_pendingResult != ResultChange.Batch) _pendingResult = change;
         if (_motion == null && !_resultTimer.IsEnabled) _resultTimer.Start();
     }
 
     private void FlushResults()
     {
         _resultTimer.Stop();
-        if (_pendingStream is not bool stream) return;
-        _pendingStream = null;
-        FitHeight(stream);
+        if (_pendingResult is not ResultChange change) return;
+        _pendingResult = null;
+        FitHeight(change == ResultChange.Stream);
     }
 
     private double DesiredHeight(double pixelWidth, double scale)
@@ -347,7 +354,11 @@ internal sealed class QueryWindow : Window
 
     internal void FitHeight(bool stream)
     {
-        if (_motion != null) { ScheduleResult(stream); return; }
+        if (_motion != null)
+        {
+            ScheduleResult(stream ? ResultChange.Stream : ResultChange.Batch);
+            return;
+        }
         ApplyHeight(stream, animate: !_dragging && SystemParameters.ClientAreaAnimation);
     }
 
@@ -395,7 +406,7 @@ internal sealed class QueryWindow : Window
             _motion = null;
             _root.BeginAnimation(MarginProperty, null);
             if (bounds != end) Move(end, scale);
-            if (!_pendingStream.HasValue) Surface.Viewport.VerticalScrollBarVisibility = bars;
+            if (!_pendingResult.HasValue) Surface.Viewport.VerticalScrollBarVisibility = bars;
             FlushResults();
         };
         _motion = motion;

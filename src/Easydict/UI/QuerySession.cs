@@ -6,19 +6,21 @@ using Easydict.Translation;
 
 namespace Easydict.UI;
 
+internal enum ResultChange { Batch, Stream, Toggle }
+
 // View/Query/Session/QuerySession.swift: responses belong to one text and language pair.
 // Cancel and retire the whole session before a later selection can reuse the panel.
 internal sealed class QuerySession : IDisposable
 {
     private readonly QuerySurface _view;
-    private readonly Action<bool> _resize;
+    private readonly Action<ResultChange> _resize;
     private readonly Action<string> _read;
     private readonly Func<uint> _clipboardSequence;
     private readonly Action<string> _copy;
     private uint _copySequence;
     private CancellationTokenSource? _current;
 
-    internal QuerySession(QuerySurface view, Action<bool> resize, Action<string> read,
+    internal QuerySession(QuerySurface view, Action<ResultChange> resize, Action<string> read,
                           Func<uint>? clipboardSequence = null, Action<string>? copy = null)
     {
         _view = view;
@@ -53,7 +55,7 @@ internal sealed class QuerySession : IDisposable
         if (settings.ApiKey.Length != 0)
             Add(new ResultCard("DeepSeek", "DeepSeek", settings.Model), true, (partial, token) =>
                 Translator.DeepSeekAsync(text, from, to, settings.ApiKey, settings.Model, partial, token));
-        _resize(false);
+        _resize(ResultChange.Batch);
     }
 
     internal void Add(ResultCard card, bool streaming, Func<Action<string>, CancellationToken, Task<TranslationResult>> request)
@@ -62,7 +64,7 @@ internal sealed class QuerySession : IDisposable
         var token = _current.Token;
         _view.Cards.Children.Add(card);
         card.Speak += _read;
-        card.Toggled += () => _resize(false);
+        card.Toggled += () => _resize(ResultChange.Toggle);
         card.Retry += () => _ = StartAsync();
         _ = StartAsync();
 
@@ -70,7 +72,7 @@ internal sealed class QuerySession : IDisposable
         {
             if (token.IsCancellationRequested) return;
             card.Display("", loading:true);
-            _resize(false);
+            _resize(ResultChange.Batch);
             bool finished = false;
             void Publish(string partial)
             {
@@ -78,7 +80,7 @@ internal sealed class QuerySession : IDisposable
                 {
                     if (token.IsCancellationRequested || finished) return;
                     card.Display(partial, loading:true);
-                    _resize(true);
+                    _resize(ResultChange.Stream);
                 });
             }
             TranslationResult result;
@@ -105,7 +107,7 @@ internal sealed class QuerySession : IDisposable
                     DisableAutoCopy();
                     if (_clipboardSequence() == expected) _copy(result.Text);
                 }
-                _resize(streaming);
+                _resize(streaming ? ResultChange.Stream : ResultChange.Batch);
             });
         }
     }

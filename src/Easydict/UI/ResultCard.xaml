@@ -8,10 +8,10 @@
     </UserControl.Resources>
     <Border CornerRadius="8" Background="{DynamicResource Result}">
         <StackPanel>
-            <Border x:Name="HeaderBar" CornerRadius="8,8,0,0" Background="{DynamicResource Header}"
+            <Border x:Name="HeaderBar" CornerRadius="8" Background="{DynamicResource Header}"
                     Height="28" MouseLeftButtonUp="Toggle" Cursor="Hand">
                 <DockPanel Margin="8,0,4,0">
-                    <ui:IconButton x:Name="Arrow" DockPanel.Dock="Right" Icon="down" Hint="折叠" Click="Toggle"/>
+                    <ui:IconButton x:Name="Arrow" DockPanel.Dock="Right" Icon="left" Hint="展开" Click="Toggle"/>
                     <ui:IconButton x:Name="RetryButton" DockPanel.Dock="Right" Icon="retry" Hint="重新查询" Click="RetryClick"/>
                     <Image x:Name="Mark" Width="16" Height="16" Margin="0,0,5,0" RenderOptions.BitmapScalingMode="HighQuality"/>
                     <TextBlock x:Name="Title" FontSize="13" VerticalAlignment="Center"/>
@@ -22,7 +22,7 @@
                     </Border>
                 </DockPanel>
             </Border>
-            <StackPanel x:Name="Details">
+            <StackPanel x:Name="Details" Visibility="Collapsed">
                 <TextBlock x:Name="Word" Margin="10,6,10,0" FontWeight="SemiBold" FontSize="23" TextWrapping="Wrap"/>
                 <TextBlock x:Name="Phonetic" Margin="10,3,10,0" FontSize="14" TextWrapping="Wrap" Foreground="{DynamicResource Faint}"/>
                 <TextBox x:Name="Body" Margin="8,6,8,3" Style="{StaticResource FlatText}"

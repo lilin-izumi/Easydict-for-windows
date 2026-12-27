@@ -15,7 +15,7 @@
 | View/Query/Window/QueryWindowPlacement.swift、QueryWindowStreamingGrowth.swift | Layout/PanelLayout.cs | Windows 采用左上角坐标。整批结果按溢出量上移，流式按屏幕工作区 40%、70% 两档。拖动或钉住后保持顶边。 |
 | View/Query/Controls/QueryTitleBar.swift、LanguageBarView.swift | UI/QuerySurface.xaml、UI/Controls.xaml | 保留图钉和设置入口。两侧语向居中。Windows 用矢量旗帜替代地区 emoji。 |
 | View/Query/QueryTable.swift、Input/QueryInputToolbar.swift | UI/QuerySurface.xaml | 左右各 10，纵向间距 7，语言栏高 35，卡片半径 8。 |
-| View/Query/Results/ResultCardView.swift、ResultRowState.swift、Controls/LoadingDotsView.swift | UI/ResultCard.xaml、UI/LoadingDots.cs | 标题高 28，加载时五点依次脉动，折叠和等待阶段均不预留正文。 |
+| View/Query/Results/ResultCardView.swift、ResultHeaderView.swift、ResultRowState.swift、Controls/LoadingDotsView.swift | UI/ResultCard.xaml、UI/LoadingDots.cs | 标题高 28，加载时五点依次脉动，折叠和等待阶段均不预留正文。正文出现或收起时箭头用 200 毫秒转向。手动切换立即响应，跳过结果合并等待。 |
 | View/Query/Session/QuerySession.swift | UI/QuerySession.cs | 同步发起两路请求，独立显示、重试和折叠。换词、收起、切换服务时取消旧请求并丢弃迟到的结果。 |
 | View/Appearance/QueryColors.swift、App/Localizable.xcstrings | UI/Theme.cs、Preferences/SettingsWindow.xaml | 采用原版配色和中文术语。按本版范围合并相关设置。 |
 | View/Settings/SettingsView.swift、View/Settings/Tabs/ | Preferences/SettingsWindow.xaml、SettingsControls.xaml、UI/Theme.cs | 按原版顺序保留通用、服务、翻译、划词、截图。原版 960 × 720 的内容在 Windows 精简为 630 × 476 DIP。两项服务同页直接配置。开关、滑块和输入焦点跟随 Windows 强调色。外观在设置窗口内预览，点完成后再应用。 |
