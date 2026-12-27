@@ -20,6 +20,7 @@ public partial class App : Application
     private QueryWindow _panel = null!;
     private readonly Speech _speech = new();
     private Forms.NotifyIcon? _tray;
+    private string? _trayResource;
     private SettingsWindow? _dialog;
     private EventWaitHandle? _instance;
     private RegisteredWaitHandle? _activation;
@@ -76,13 +77,28 @@ public partial class App : Application
             _panel.Exiting = true;
             Shutdown();
         }));
-        using var resource = GetResourceStream(new Uri("pack://application:,,,/Easydict;component/Resources/App.ico")).Stream;
-        _tray = new Forms.NotifyIcon
-        {
-            Icon = new System.Drawing.Icon(resource, 32, 32), Text = "Easydict",
-            ContextMenuStrip = menu, Visible = true
-        };
+        _tray = new Forms.NotifyIcon { Text = "Easydict", ContextMenuStrip = menu };
+        UpdateTrayIcon();
+        _tray.Visible = true;
         _tray.MouseClick += (_,e) => { if (e.Button == Forms.MouseButtons.Left) OpenInput(); };
+    }
+
+    // EasydictApp.swift uses the menu glyph as a template. Windows draws the
+    // taskbar using the Windows theme, independently of the app's own appearance.
+    private void UpdateTrayIcon()
+    {
+        if (_tray == null) return;
+        var dark = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+            "SystemUsesLightTheme", 0) is 0;
+        var name = dark ? "TrayWhite" : "TrayBlack";
+        if (name == _trayResource) return;
+        var previous = _tray.Icon;
+        using var stream = GetResourceStream(
+            new Uri($"pack://application:,,,/Easydict;component/Resources/{name}.ico")).Stream;
+        var size = Forms.SystemInformation.SmallIconSize;
+        _tray.Icon = new System.Drawing.Icon(stream, size);
+        _trayResource = name;
+        previous?.Dispose();
     }
 
     private void SetSelection(bool enabled)
@@ -108,7 +124,11 @@ public partial class App : Application
 
     private void PreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
     {
-        if (_settings.Theme == "System") Dispatcher.InvokeAsync(() => Theme.Apply(_settings.Theme));
+        Dispatcher.InvokeAsync(() =>
+        {
+            UpdateTrayIcon();
+            if (_settings.Theme == "System") Theme.Apply(_settings.Theme);
+        });
     }
 
     private void OpenInput()

@@ -32,6 +32,7 @@ internal static class Program
         SelectionChecks.Run();
         Console.WriteLine("Layout and selection checks passed");
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        IconChecks.Run();
         SurfaceChecks.Run(Array.IndexOf(args, "--render") >= 0);
         Console.WriteLine("Query surface checks passed");
         bool live = Array.IndexOf(args, "--online") >= 0;

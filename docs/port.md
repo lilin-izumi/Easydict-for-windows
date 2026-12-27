@@ -35,4 +35,10 @@
 
 原项目 [Easydict](https://github.com/tisfeng/Easydict) 由 tisfeng 和贡献者开发，源文件包括 Copyright © 2022–2026 izual 等署名。早期版本基于 [Bob](https://github.com/1xiaocainiao/Bob)。本仓库的 Windows 移植和修改按 [GPL-3.0](../LICENSE) 提供。
 
-Resources/App.ico 从上游 App/Assets.xcassets/blue-white-icon.imageset 转换。Youdao.png、DeepSeek.png 来自同一目录下 service-icon 的对应图集。品牌标识权归各自权利人，使用仅为识别相应服务。
+图标对应上游 `App/Assets.xcassets/` 内的三种用途。
+
+- `Resources/App.ico` 由 `logo.imageset/icon_ns_512x512@2x.png` 的白底黑白气泡图案转换为 16–256 像素多尺寸图标。Windows 使用原项目的静态图稿，无法直接应用 `App/Easydict-27.icon` 的 macOS 动态材质。
+- `Resources/TrayBlack.ico` 和 `TrayWhite.ico` 取自 `menu-icon/square_menu_bar_icon.imageset/square.png` 的透明度蒙版。沿用 `App/EasydictApp.swift` 的默认单色样式，跟随 Windows 任务栏主题。
+- `Resources/Selection.ico` 由 `blue-white-icon.imageset` 转换，仅供划词角标使用，见 `View/Window/PopButtonWindow.swift`。
+
+Youdao.png、DeepSeek.png 来自同一资源目录下 service-icon 的对应图集。品牌标识权归各自权利人，使用仅为识别相应服务。

@@ -51,7 +51,7 @@ internal sealed class SelectionIcon : Window
         Background = Brushes.Transparent;
         ShowActivated = ShowInTaskbar = Focusable = false;
         Topmost = true;
-        var frames = BitmapDecoder.Create(new Uri("pack://application:,,,/Easydict;component/Resources/App.ico"),
+        var frames = BitmapDecoder.Create(new Uri("pack://application:,,,/Easydict;component/Resources/Selection.ico"),
             BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames;
         Content = new Image
         {
