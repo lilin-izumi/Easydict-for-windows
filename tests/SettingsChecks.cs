@@ -20,9 +20,24 @@ public static class SettingsChecks
                 defaults.FontSizeIndex != 0 || defaults.AutoCopyFirst || defaults.AutoQueryPastedText)
                 throw new InvalidOperationException("New preferences changed the default query behavior.");
 
+            if (defaults.Hotkey != "Alt+A" || defaults.ScreenshotHotkey != "Alt+S" ||
+                defaults.OcrHotkey != "Alt+Shift+S" || !defaults.AutoQueryOcrText || defaults.AutoCopyOcrText)
+                throw new InvalidOperationException("Shortcut or OCR defaults differ from Easydict.");
+
+            File.WriteAllText(path, """{"Hotkey":"Ctrl+Alt+T","FollowMouse":true}""");
+            if (Settings.LoadFrom(path) != (defaults with { FollowMouse = true }))
+                throw new InvalidOperationException("The old input default should migrate.");
+            File.WriteAllText(path, """{"Hotkey":"Alt+X"}""");
+            if (Settings.LoadFrom(path).Hotkey != "Alt+X")
+                throw new InvalidOperationException("Migration reset a custom shortcut.");
+            (defaults with { Hotkey = "Ctrl+Alt+T" }).SaveTo(path);
+            if (Settings.LoadFrom(path).Hotkey != "Ctrl+Alt+T")
+                throw new InvalidOperationException("Migration must not repeat.");
+
             var settings = defaults with
             {
                 ApiKey = Guid.NewGuid().ToString("N"), Model = "test-model", Hotkey = "Alt+T",
+                ScreenshotHotkey = "F4", OcrHotkey = "Alt+F5", AutoQueryOcrText = false, AutoCopyOcrText = true,
                 SelectionEnabled = false, Theme = "Dark", PanelWidth = 512.5,
                 MinSelectionLength = 17, ExcludeChinese = true, ExcludeEnglish = true,
                 FontSizeIndex = 3, AutoCopyFirst = true, AutoQueryPastedText = true,

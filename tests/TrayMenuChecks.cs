@@ -18,7 +18,7 @@ internal static class TrayMenuChecks
             for (int index = 0; index < 5; index++)
             {
                 bool enabled = index % 2 == 0;
-                string shortcut = enabled ? "Ctrl+Alt+T" : "Ctrl+Alt+Shift+F24";
+                string shortcut = enabled ? "Alt+A" : "Ctrl+Alt+Shift+F24";
                 bool closed = false;
                 int called = -1;
                 Action Record(int action) => () =>

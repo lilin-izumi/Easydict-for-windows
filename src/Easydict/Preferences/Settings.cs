@@ -25,7 +25,12 @@ public sealed record Settings
     [JsonIgnore]
     public string ApiKey { get; init; } = "";
     public string Model { get; init; } = "deepseek-flash";
-    public string Hotkey { get; init; } = "Ctrl+Alt+T";
+    // ShortcutManager+Default.swift maps Option to Alt.
+    public string Hotkey { get; init; } = "Alt+A";
+    public string ScreenshotHotkey { get; init; } = "Alt+S";
+    public string OcrHotkey { get; init; } = "Alt+Shift+S";
+    public bool AutoQueryOcrText { get; init; } = true;
+    public bool AutoCopyOcrText { get; init; }
     public string Theme { get; init; } = "System";
     public bool SelectionEnabled { get; init; } = true;
     public int MinSelectionLength { get; init => field = Math.Clamp(value, 1, 50); } = 1;
@@ -68,11 +73,16 @@ public sealed record Settings
     {
         try
         {
-            var value = JsonSerializer.Deserialize<Settings>(File.ReadAllBytes(path), Json)
+            using var document = JsonDocument.Parse(File.ReadAllBytes(path));
+            var value = document.RootElement.Deserialize<Settings>(Json)
                 ?? throw new InvalidDataException("设置文件为空");
             if (value.Theme is not ("System" or "Light" or "Dark") ||
                 !double.IsFinite(value.PanelWidth) || value.PanelWidth <= 0)
                 throw new InvalidDataException("窗口设置无效");
+            // Only v0.1/v0.2 files lack the screenshot binding. A later explicit
+            // choice of Ctrl+Alt+T must survive subsequent launches.
+            if (!document.RootElement.TryGetProperty(nameof(ScreenshotHotkey), out _) && value.Hotkey == "Ctrl+Alt+T")
+                value = value with { Hotkey = "Alt+A" };
             return value;
         }
         catch (FileNotFoundException) { return new Settings(); }

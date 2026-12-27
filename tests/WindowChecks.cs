@@ -16,7 +16,8 @@ internal static class WindowChecks
 {
     public static void Run(bool live)
     {
-        if (Hotkey.Parse("Ctrl+Alt+T") != (3u, 84u) || Hotkey.Parse("Ctrl+1") != (2u, 49u)
+        if (Hotkey.Parse("Alt+A") != (1u, 65u) || Hotkey.Parse("Alt+S") != (1u, 83u) ||
+            Hotkey.Parse("Alt+Shift+S") != (5u, 83u) || Hotkey.Parse("Ctrl+Alt+T") != (3u, 84u) || Hotkey.Parse("Ctrl+1") != (2u, 49u)
             || Hotkey.Parse("Shift+F2") != (4u, 113u)) throw new Exception("Hotkey mapping");
 
         Theme.Apply("Light");

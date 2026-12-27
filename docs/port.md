@@ -4,6 +4,7 @@
 
 | 上游源码 | Windows 文件 | 移植取舍 |
 | --- | --- | --- |
+| Feature/Shortcut/Model/ShortcutManager+Default.swift、Configuration/Defaults/Defaults+Keys.swift | Preferences/Settings.cs、Platform/Hotkey.cs | Option 映射为 Alt。输入翻译、截图翻译、静默截图 OCR 默认分别为 Alt+A、Alt+S、Alt+Shift+S。读取旧版配置时仅将旧默认值 Ctrl+Alt+T 迁到 Alt+A，已有其他输入快捷键保留。 |
 | App/EasydictApp.swift、View/Menu/MenuItemView.swift、View/Query/Controls/LanguageButton.swift | UI/TrayMenu.xaml、UI/Controls.xaml、App.xaml.cs | 原版使用 macOS 系统菜单。Windows 使用 WPF 自绘托盘菜单与语向菜单，浅深色下均以中性灰高亮，托盘增加自动划词开关。剪贴板翻译仅在主动触发时读取纯文本。 |
 | View/Query/Session/QueryResults.swift、View/Query/QueryViewController.swift | UI/QuerySession.cs、UI/QuerySurface.xaml.cs | 自动查询粘贴文本和自动复制首条译文默认关闭。按服务排列顺序取首行，等待最终成功结果。若查询期间已复制其他内容，跳过本次自动复制。 |
 | View/Query/Window/QueryWindow.swift、QueryWindowManager.swift | UI/QueryWindow.cs、App.xaml.cs | 输入与悬停共用浮窗。悬停查看保留原应用焦点，用户点击后才激活。未固定时点击外部收起。 |
