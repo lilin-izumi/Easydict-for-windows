@@ -50,17 +50,17 @@ public partial class SettingsWindow : Window
         Dark.Checked += PreviewAppearance;
     }
 
-    // Keep each dot inside the rail and leave the selected thumb unmarked.
+    // Only the three intermediate sizes need dots. The thumb marks the current size.
     private void UpdateScaleStops()
     {
         if (Scale.Template?.FindName("PART_Track", Scale) is not Track { Thumb: { } thumb } track) return;
         double diameter = ScaleStops.Height;
         double travel = track.ActualWidth - thumb.ActualWidth;
-        for (int i = 0; i <= Scale.Maximum; i++)
+        for (int i = 1; i < Scale.Maximum; i++)
         {
-            if (ScaleStops.Children.Count == i)
+            if (ScaleStops.Children.Count < i)
                 ScaleStops.Children.Add(new Ellipse { Width = diameter, Height = diameter });
-            var dot = (Ellipse)ScaleStops.Children[i];
+            var dot = (Ellipse)ScaleStops.Children[i - 1];
             Canvas.SetLeft(dot, (thumb.ActualWidth - diameter) / 2 + travel * i / Scale.Maximum);
             dot.Visibility = i == Scale.Value ? Visibility.Hidden : Visibility.Visible;
             if (i < Scale.Value) dot.Fill = Brushes.White;

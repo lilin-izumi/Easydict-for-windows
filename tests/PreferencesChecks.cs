@@ -68,9 +68,9 @@ internal static class PreferencesChecks
         var slider = dialog.Scale;
         var stops = dialog.ScaleStops;
         var track = (Track)slider.Template.FindName("PART_Track", slider);
-        if (stops.IsHitTestVisible || stops.Children.Count != 5 || !slider.IsSnapToTickEnabled ||
-            !slider.IsMoveToPointEnabled || slider.TickFrequency != 1)
-            throw new Exception("Expected five clickable font size stops");
+        if (stops.IsHitTestVisible || stops.Children.Count != 3 || slider.Minimum != 0 || slider.Maximum != 4 ||
+            !slider.IsSnapToTickEnabled || !slider.IsMoveToPointEnabled || slider.TickFrequency != 1)
+            throw new Exception("Expected five font sizes with three interior dots");
 
         double original = slider.Value;
         slider.Value = slider.Minimum;
@@ -78,21 +78,24 @@ internal static class PreferencesChecks
         {
             if (i > 0) Slider.IncreaseSmall.Execute(null, slider);
             slider.UpdateLayout();
+            var thumb = track.Thumb;
+            var actual = thumb.TranslatePoint(new Point(thumb.ActualWidth / 2, thumb.ActualHeight / 2), track);
+            if (slider.Value != i || Math.Round(track.ValueFromPoint(actual)) != i)
+                throw new Exception($"Font size {i} is unreachable");
+
             // The 4 DIP rail must keep a continuous outer edge on both sides.
             for (int j = 0; j < stops.Children.Count; j++)
             {
                 var mark = (Ellipse)stops.Children[j];
+                var center = mark.TranslatePoint(new Point(mark.ActualWidth / 2, mark.ActualHeight / 2), track);
                 var top = mark.TranslatePoint(new Point(), track).Y - track.ActualHeight / 2;
-                if (mark.Visibility != (i == j ? Visibility.Hidden : Visibility.Visible) ||
+                bool selected = i == j + 1;
+                if (selected && (center - actual).Length > 1)
+                    throw new Exception($"Font size dot {j} is not aligned with its thumb position");
+                if (mark.Visibility != (selected ? Visibility.Hidden : Visibility.Visible) ||
                     mark.ActualHeight <= 0 || top <= -2 || top + mark.ActualHeight >= 2)
                     throw new Exception($"Font size dot {j} must stay inside the rail and off the thumb");
             }
-            var dot = (Ellipse)stops.Children[i];
-            var center = dot.TranslatePoint(new Point(dot.ActualWidth / 2, dot.ActualHeight / 2), track);
-            var thumb = track.Thumb;
-            var actual = thumb.TranslatePoint(new Point(thumb.ActualWidth / 2, thumb.ActualHeight / 2), track);
-            if (slider.Value != i || (center - actual).Length > 1 || Math.Round(track.ValueFromPoint(center)) != i)
-                throw new Exception($"Font size stop {i} is not aligned with its thumb position");
             if (i == 2 && capture != null) SurfaceChecks.Capture(dialog.Root, "Settings-Font-" + capture);
         }
         slider.Value = original;
