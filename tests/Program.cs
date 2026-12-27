@@ -17,6 +17,8 @@ internal static class Program
         var app = new Application();
         SurfaceChecks.Run(Array.IndexOf(args, "--render") >= 0);
         Console.WriteLine("Query surface checks passed");
+        bool live = Array.IndexOf(args, "--online") >= 0;
+        if (live || Array.IndexOf(args, "--window") >= 0) WindowChecks.Run(live);
         app.Shutdown();
     }
 }

@@ -1,0 +1,169 @@
+using System;
+using System.ComponentModel;
+using System.Threading;
+using System.Windows;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using Easydict.Platform;
+using Easydict.Preferences;
+using Easydict.Selection;
+using Easydict.UI;
+using Forms = System.Windows.Forms;
+
+namespace Easydict;
+
+public partial class App : Application
+{
+    private Settings _settings = new();
+    private Hotkey? _hotkey;
+    private SelectionMonitor? _selection;
+    private QueryWindow _panel = null!;
+    private readonly Speech _speech = new();
+    private Forms.NotifyIcon? _tray;
+    private SettingsWindow? _dialog;
+    private EventWaitHandle? _instance;
+    private RegisteredWaitHandle? _activation;
+    private bool _settingsDamaged;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        _instance = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Easydict-for-windows.Activate", out bool first);
+        if (!first) { _instance.Set(); Shutdown(); return; }
+        _activation = ThreadPool.RegisterWaitForSingleObject(_instance,
+            (_,_) => Dispatcher.InvokeAsync(OpenInput), null, Timeout.Infinite, false);
+
+        try { _settings = Settings.Load(); }
+        catch { _settingsDamaged = true; }
+        Theme.Apply(_settings.Theme);
+        _panel = new QueryWindow(() => _settings, OpenSettings, Read);
+        MainWindow = _panel;
+        _panel.WidthSaved += value =>
+        {
+            _settings = _settings with { PanelWidth = value };
+            if (!_settingsDamaged)
+                try { _settings.Save(); } catch { Notify("窗口宽度未能保存"); }
+        };
+        SetUpTray();
+        if (_settingsDamaged) Notify("设置读取失败，本次使用默认值");
+        _hotkey = new Hotkey(() =>
+        {
+            if (_dialog != null) return;
+            if (_panel.IsVisible && _panel.IsActive && _panel.Surface.Editor.IsKeyboardFocusWithin) _panel.Dismiss();
+            else OpenInput();
+        });
+        try { _hotkey.Register(_settings.Hotkey); }
+        catch (InvalidOperationException error) { Notify(error.Message); }
+        try { SetSelection(_settings.SelectionEnabled); }
+        catch (Win32Exception) { Notify("无法启用划词，请在设置中重试"); }
+        SystemEvents.UserPreferenceChanged += PreferenceChanged;
+        if (Array.IndexOf(e.Args, "--background") < 0) OpenInput();
+    }
+
+    private void SetUpTray()
+    {
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add("输入翻译", null, (_,_) => Dispatcher.InvokeAsync(OpenInput));
+        menu.Items.Add("设置", null, (_,_) => Dispatcher.InvokeAsync(OpenSettings));
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("退出", null, (_,_) => Dispatcher.InvokeAsync(() =>
+        {
+            _panel.Exiting = true;
+            Shutdown();
+        }));
+        using var resource = GetResourceStream(new Uri("pack://application:,,,/Resources/App.ico")).Stream;
+        _tray = new Forms.NotifyIcon
+        {
+            Icon = new System.Drawing.Icon(resource, 32, 32), Text = "Easydict",
+            ContextMenuStrip = menu, Visible = true
+        };
+        _tray.MouseClick += (_,e) => { if (e.Button == Forms.MouseButtons.Left) OpenInput(); };
+    }
+
+    private void SetSelection(bool enabled)
+    {
+        if (!enabled) { _selection?.Dispose(); _selection = null; }
+        else if (_selection == null)
+        {
+            _selection = new SelectionMonitor(text =>
+            {
+                if (_dialog == null) _panel.Open(text);
+            });
+            _selection.ExternalPressed += _panel.DismissPassive;
+        }
+    }
+
+    private void Notify(string text) => _tray?.ShowBalloonTip(3000, "Easydict", text, Forms.ToolTipIcon.Warning);
+
+    private void Read(string text)
+    {
+        try { _speech.Read(text); }
+        catch { Notify("无法朗读，请检查系统语音包"); }
+    }
+
+    private void PreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+    {
+        if (_settings.Theme == "System") Dispatcher.InvokeAsync(() => Theme.Apply(_settings.Theme));
+    }
+
+    private void OpenInput()
+    {
+        if (_dialog != null) _dialog.Activate();
+        else _panel.Open();
+    }
+
+    private void OpenSettings()
+    {
+        if (_dialog != null) { _dialog.Activate(); return; }
+        _panel.DialogOpen = true;
+        try
+        {
+            _dialog = new SettingsWindow(_settings, SaveSettings);
+            if (_panel.IsVisible) _dialog.Owner = _panel;
+            else _dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            _dialog.ShowDialog();
+        }
+        finally
+        {
+            _panel.DialogOpen = false;
+            _dialog = null;
+            if (_panel.IsVisible) { _panel.Activate(); _panel.Surface.Editor.Focus(); }
+        }
+    }
+
+    private void SaveSettings(Settings next)
+    {
+        _hotkey!.Register(next.Hotkey);
+        try
+        {
+            SetSelection(next.SelectionEnabled);
+            if (_settings.StartAtLogin != next.StartAtLogin || next.StartAtLogin) next.ApplyStartup();
+            next.Save();
+        }
+        catch
+        {
+            try { _hotkey.Register(_settings.Hotkey); } catch (InvalidOperationException) { }
+            try { SetSelection(_settings.SelectionEnabled); } catch (Win32Exception) { }
+            if (next.StartAtLogin != _settings.StartAtLogin)
+                try { _settings.ApplyStartup(); } catch { }
+            throw new InvalidOperationException("无法保存设置，请检查快捷键和系统权限");
+        }
+        _settingsDamaged = false;
+        _settings = next;
+        Theme.Apply(next.Theme);
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        SystemEvents.UserPreferenceChanged -= PreferenceChanged;
+        _selection?.Dispose();
+        _hotkey?.Dispose();
+        _speech.Dispose();
+        _tray?.ContextMenuStrip?.Dispose();
+        _tray?.Icon?.Dispose();
+        _tray?.Dispose();
+        _activation?.Unregister(null);
+        _instance?.Dispose();
+        base.OnExit(e);
+    }
+}

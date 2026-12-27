@@ -12,6 +12,7 @@ namespace Easydict.Selection;
 public sealed class SelectionMonitor : IDisposable
 {
     private readonly Action<string> _onQuery;
+    internal event Action? ExternalPressed;
     private readonly MouseInput _mouse;
     private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private SelectionIcon? _icon;
@@ -53,6 +54,7 @@ public sealed class SelectionMonitor : IDisposable
         if (button != MouseInput.Button.Down) return;
         var window = MouseInput.ExternalWindowAt(point);
         if (window == 0) return;
+        ExternalPressed?.Invoke();
         var repeated = previous?.Window == window &&
             time - previous.Time <= MouseInput.DoubleClickTime &&
             !SelectionRules.Dragged(previous.Origin, point, MouseInput.ScaleAt(point));

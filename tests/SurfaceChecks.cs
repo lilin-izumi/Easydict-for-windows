@@ -54,7 +54,14 @@ internal static class SurfaceChecks
         const double scale = 1.5;
         var output = new RenderTargetBitmap((int)Math.Ceiling(view.ActualWidth * scale),
             (int)Math.Ceiling(view.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
-        output.Render(view);
+        var visual = new DrawingVisual();
+        using (var context = visual.RenderOpen())
+        {
+            var size = new Rect(0,0,view.ActualWidth,view.ActualHeight);
+            var brush = new VisualBrush(view) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = size };
+            context.DrawRectangle(brush, null, size);
+        }
+        output.Render(visual);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(output));
         Directory.CreateDirectory("artifacts");
