@@ -1,7 +1,9 @@
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
-    $output = Join-Path $PSScriptRoot 'artifacts/win-x64'
+    # Keep the installed/running preview usable until the next one has been verified.
+    $appVersion = ([xml](Get-Content src/Easydict/Easydict.csproj -Raw)).Project.PropertyGroup.Version
+    $output = Join-Path $PSScriptRoot "artifacts/v$appVersion/win-x64"
     dotnet publish src/Easydict -c Release -r win-x64 --self-contained true `
         -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
         -p:EnableCompressionInSingleFile=true -p:DebugType=None -o $output
@@ -26,7 +28,7 @@ try {
         $files += $name
     }
     $entries = $files | ForEach-Object { Join-Path $output $_ }
-    Compress-Archive -LiteralPath $entries -DestinationPath 'artifacts/Easydict-for-windows-x64.zip' -Force
+    Compress-Archive -LiteralPath $entries -DestinationPath "artifacts/Easydict-for-windows-v$appVersion-x64.zip" -Force
 }
 finally {
     Pop-Location
