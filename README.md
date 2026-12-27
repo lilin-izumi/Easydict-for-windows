@@ -14,13 +14,11 @@
   <a href="./README.md">中文</a> &nbsp; · &nbsp; <a href="./README_EN.md">English</a> &nbsp; · &nbsp; <a href="https://github.com/tisfeng/Easydict">macOS 原版</a>
 </p>
 
-> [tisfeng/Easydict](https://github.com/tisfeng/Easydict) 的非官方 Windows 移植版。
+> [tisfeng/Easydict](https://github.com/tisfeng/Easydict) 的非官方 Windows 移植版，旨在 Windows 上复刻 macOS 版 Easydict 的翻译体验。
 >
-> 由于个人日常使用需要，希望在 Windows 上获得与 macOS 版 Easydict 相似的翻译体验，因此创建了这个项目。
-> 本项目主要使用 AI 编程工具开发，人工维护有限，功能以个人使用需求为主。
+> **说明**：本项目主要由 AI 编程工具开发，人工维护有限，功能以个人日常需求为导向，仅供个人使用及学习交流。
 >
-> 项目仅作个人使用和学习交流。
-> 感谢 [tisfeng](https://github.com/tisfeng) 及原项目所有贡献者。
+> 致谢 [tisfeng](https://github.com/tisfeng) 及原项目全体贡献者。
 
 ## Easydict
 
