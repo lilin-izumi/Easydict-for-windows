@@ -2,6 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using Easydict.Preferences;
 using Easydict.UI;
@@ -36,6 +37,7 @@ internal static class PreferencesChecks
                 if (pages.ScrollableHeight > 1 || dialog.Tabs.ActualWidth < 560)
                     throw new Exception($"Preferences layout {Names[index]}: overflow {pages.ScrollableHeight}, width {dialog.Tabs.ActualWidth} / {dialog.Width}");
                 if (render) SurfaceChecks.Capture(root, "Settings-" + Names[index] + "-" + theme);
+                if (index == 0) CheckFontStops(dialog, render ? theme : null);
                 Layout(450, 346);
                 var bar = (ScrollBar)pages.Template.FindName("PART_VerticalScrollBar", pages);
                 if (bar.ActualWidth > 12) throw new Exception($"Unexpected scrollbar width {bar.ActualWidth}");
@@ -61,6 +63,33 @@ internal static class PreferencesChecks
         }
     }
 
+    private static void CheckFontStops(SettingsWindow dialog, string? capture = null)
+    {
+        var slider = dialog.Scale;
+        var stops = dialog.ScaleStops;
+        var track = (Track)slider.Template.FindName("PART_Track", slider);
+        if (stops.IsHitTestVisible || stops.Children.Count != 5 || !slider.IsSnapToTickEnabled ||
+            !slider.IsMoveToPointEnabled || slider.TickFrequency != 1)
+            throw new Exception("Expected five clickable font size stops");
+
+        double original = slider.Value;
+        slider.Value = slider.Minimum;
+        for (int i = 0; i < 5; i++)
+        {
+            if (i > 0) Slider.IncreaseSmall.Execute(null, slider);
+            slider.UpdateLayout();
+            var dot = (Ellipse)stops.Children[i];
+            var center = dot.TranslatePoint(new Point(dot.ActualWidth / 2, dot.ActualHeight / 2), track);
+            var thumb = track.Thumb;
+            var actual = thumb.TranslatePoint(new Point(thumb.ActualWidth / 2, thumb.ActualHeight / 2), track);
+            if (slider.Value != i || (center - actual).Length > 1 || Math.Round(track.ValueFromPoint(center)) != i)
+                throw new Exception($"Font size stop {i} is not aligned with its thumb position");
+            if (i == 2 && capture != null) SurfaceChecks.Capture(dialog.Root, "Settings-Font-" + capture);
+        }
+        slider.Value = original;
+        slider.UpdateLayout();
+    }
+
     public static void ShowDialog()
     {
         var original = new Settings { ApiKey = Guid.NewGuid().ToString("N"), Hotkey = "Alt+G",
@@ -70,6 +99,7 @@ internal static class PreferencesChecks
             { Opacity = 0, ShowActivated = false };
         dialog.Loaded += (_, _) => dialog.Dispatcher.InvokeAsync(() =>
         {
+            CheckFontStops(dialog);
             dialog.Scale.Value = 4;
             dialog.Tabs.SelectedIndex = 1;
             dialog.Youdao.IsChecked = false;

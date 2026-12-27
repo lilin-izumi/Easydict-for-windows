@@ -1,9 +1,11 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using Easydict.UI;
 using Screen = System.Windows.Forms.Screen;
 
@@ -27,6 +29,8 @@ public partial class SettingsWindow : Window
         CopyOcr.IsChecked = current.AutoCopyOcrText;
         Selection.IsChecked = current.SelectionEnabled;
         Scale.Value = current.FontSizeIndex;
+        Scale.SizeChanged += (_, _) => UpdateScaleStops();
+        Scale.ValueChanged += (_, _) => UpdateScaleStops();
         Minimum.Value = current.MinSelectionLength;
         NoEnglish.IsChecked = current.ExcludeEnglish;
         NoChinese.IsChecked = current.ExcludeChinese;
@@ -44,6 +48,22 @@ public partial class SettingsWindow : Window
         SystemTheme.Checked += PreviewAppearance;
         Light.Checked += PreviewAppearance;
         Dark.Checked += PreviewAppearance;
+    }
+
+    // Place dots behind the rail at the thumb's five actual stopping points.
+    private void UpdateScaleStops()
+    {
+        if (Scale.Template?.FindName("PART_Track", Scale) is not Track { Thumb: { } thumb } track) return;
+        double diameter = ScaleStops.Height;
+        double travel = track.ActualWidth - thumb.ActualWidth;
+        for (int i = 0; i <= Scale.Maximum; i++)
+        {
+            if (ScaleStops.Children.Count == i)
+                ScaleStops.Children.Add(new Ellipse { Width = diameter, Height = diameter });
+            var dot = (Ellipse)ScaleStops.Children[i];
+            Canvas.SetLeft(dot, (thumb.ActualWidth - diameter) / 2 + travel * i / Scale.Maximum);
+            dot.SetResourceReference(Shape.FillProperty, i < Scale.Value ? "Accent" : "Track");
+        }
     }
 
     private string Appearance => Dark.IsChecked == true ? "Dark" : Light.IsChecked == true ? "Light" : "System";

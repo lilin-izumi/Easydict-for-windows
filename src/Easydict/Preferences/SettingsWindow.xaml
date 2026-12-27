@@ -56,7 +56,10 @@
                                         <DockPanel>
                                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                                 <TextBlock Text="A" FontSize="11" VerticalAlignment="Center"/>
-                                                <Slider x:Name="Scale" Minimum="0" Maximum="4" Margin="10,0" AutomationProperties.Name="字体大小"/>
+                                                <Grid Margin="10,0">
+                                                    <Canvas x:Name="ScaleStops" Height="8" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                                                    <Slider x:Name="Scale" Minimum="0" Maximum="4" TickFrequency="1" AutomationProperties.Name="字体大小"/>
+                                                </Grid>
                                                 <TextBlock Text="A" FontSize="17" VerticalAlignment="Center"/>
                                             </StackPanel>
                                             <TextBlock Text="字体大小" VerticalAlignment="Center"/>
