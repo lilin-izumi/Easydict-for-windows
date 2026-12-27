@@ -51,4 +51,6 @@
 - `Resources/TrayBlack.ico` 和 `TrayWhite.ico` 取自 `menu-icon/square_menu_bar_icon.imageset/square.png` 的透明度蒙版。沿用 `App/EasydictApp.swift` 的默认单色样式，跟随 Windows 任务栏主题。
 - `Resources/Selection.ico` 由 `blue-white-icon.imageset` 转换，仅供划词角标使用，见 `View/Window/PopButtonWindow.swift`。
 
+README 中的 `docs/images/logo.png` 取自上述 logo 图集。查询窗口、截图设置页和托盘菜单配图使用 WPF 测试的固定例句、模拟结果与默认设置离屏渲染。配图未采集真实桌面或个人数据。
+
 Youdao.png、DeepSeek.png 来自同一资源目录下 service-icon 的对应图集。品牌标识权归各自权利人，使用仅为识别相应服务。
