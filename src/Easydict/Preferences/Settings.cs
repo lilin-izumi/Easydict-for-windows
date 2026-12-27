@@ -1,0 +1,108 @@
+using System;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Win32;
+
+namespace Easydict.Preferences;
+
+// Windows equivalents of Easydict/Configuration/Defaults and its service preferences.
+public sealed record Settings
+{
+    private const string AppName = "Easydict-for-windows";
+    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        RespectNullableAnnotations = true
+    };
+
+    private static string SettingsPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppName, "settings.json");
+
+    [JsonIgnore]
+    public string ApiKey { get; init; } = "";
+    public string Model { get; init; } = "deepseek-flash";
+    public string Hotkey { get; init; } = "Ctrl+Alt+T";
+    public string Theme { get; init; } = "System";
+    public bool SelectionEnabled { get; init; } = true;
+    public bool FollowMouse { get; init; }
+    public bool StartAtLogin { get; init; }
+    public double PanelWidth { get; init; } = 420;
+    public bool YoudaoEnabled { get; init; } = true;
+
+    // Do not let the record's generated diagnostic string expose the service key.
+    public override string ToString() => nameof(Settings);
+
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    private byte[]? ProtectedApiKey
+    {
+        get
+        {
+            if (string.IsNullOrEmpty(ApiKey)) return null;
+            var bytes = Encoding.UTF8.GetBytes(ApiKey);
+            try { return ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser); }
+            finally { CryptographicOperations.ZeroMemory(bytes); }
+        }
+        init
+        {
+            if (value is null) return;
+            var bytes = ProtectedData.Unprotect(value, null, DataProtectionScope.CurrentUser);
+            try { ApiKey = Encoding.UTF8.GetString(bytes); }
+            finally { CryptographicOperations.ZeroMemory(bytes); }
+        }
+    }
+
+    public static Settings Load() => LoadFrom(SettingsPath);
+    public void Save() => SaveTo(SettingsPath);
+
+    public static Settings LoadFrom(string path)
+    {
+        try
+        {
+            var value = JsonSerializer.Deserialize<Settings>(File.ReadAllBytes(path), Json)
+                ?? throw new InvalidDataException("设置文件为空");
+            if (value.Theme is not ("System" or "Light" or "Dark") ||
+                !double.IsFinite(value.PanelWidth) || value.PanelWidth <= 0)
+                throw new InvalidDataException("窗口设置无效");
+            return value;
+        }
+        catch (FileNotFoundException) { return new Settings(); }
+        catch (DirectoryNotFoundException) { return new Settings(); }
+    }
+
+    public void SaveTo(string path)
+    {
+        byte[] json = JsonSerializer.SerializeToUtf8Bytes(this, Json);
+        string folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        Directory.CreateDirectory(folder);
+        string temporary = Path.Combine(folder, Path.GetRandomFileName());
+        try
+        {
+            File.WriteAllBytes(temporary, json);
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally { File.Delete(temporary); }
+    }
+
+    public void ApplyStartup()
+    {
+        using var existing = Registry.CurrentUser.OpenSubKey(RunKey);
+        var previous = existing?.GetValue(AppName);
+        if (!StartAtLogin)
+        {
+            if (previous is null) return;
+            using var run = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+            run?.DeleteValue(AppName, throwOnMissingValue: false);
+            return;
+        }
+
+        string executable = Environment.ProcessPath ?? throw new InvalidOperationException("找不到应用路径");
+        string command = $"\"{executable}\" --background";
+        if (previous as string == command) return;
+        using var key = Registry.CurrentUser.CreateSubKey(RunKey);
+        key.SetValue(AppName, command, RegistryValueKind.String);
+    }
+}
