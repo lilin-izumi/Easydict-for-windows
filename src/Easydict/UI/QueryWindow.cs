@@ -7,6 +7,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using Easydict.Layout;
@@ -26,13 +27,18 @@ internal sealed class QueryWindow : Window
     private readonly Func<Settings> _getSettings;
     private DispatcherOperation? _refresh;
     private readonly IntPtr _handle;
-    private bool _pendingStream;
+    private readonly DispatcherTimer _resultTimer = new(DispatcherPriority.DataBind)
+        { Interval = TimeSpan.FromMilliseconds(80) };
+    private bool? _pendingStream;
+    private ThicknessAnimationUsingKeyFrames? _motion;
+    private bool _dragging;
     private bool _placing;
     private bool _pinned;
     private bool _passive;
     private IntPtr _readingWindow;
     private readonly DispatcherTimer _foregroundCheck = new() { Interval = TimeSpan.FromMilliseconds(180) };
     private double _width;
+    internal bool IsResizingContent => _motion != null || _pendingStream.HasValue;
     internal bool DialogOpen { get; set; }
     internal bool Exiting { get; set; }
     internal event Action? CancelPendingOcr;
@@ -57,8 +63,9 @@ internal sealed class QueryWindow : Window
         _root.Children.Add(shade);
         Surface.Margin = new Thickness(Shadow);
         _root.Children.Add(Surface);
-        Content = _root;
-        _session = new QuerySession(Surface, Schedule, read);
+        Content = new Grid { UseLayoutRounding = true, Children = { _root } };
+        _resultTimer.Tick += (_, _) => FlushResults();
+        _session = new QuerySession(Surface, ScheduleResult, read);
         Surface.Submit += Submit;
         Surface.Pasted += () =>
         {
@@ -66,19 +73,20 @@ internal sealed class QueryWindow : Window
             if (IsVisible && settings.AutoQueryPastedText) Submit();
         };
         Surface.Speak += read;
-        Surface.TextEdited += () => { CancelPendingOcr?.Invoke(); _session.Cancel(); Schedule(false); };
+        Surface.TextEdited += () => { CancelPendingOcr?.Invoke(); _session.Cancel(); ScheduleImmediate(); };
         Surface.Gear.Click += (_, _) => openSettings();
         Surface.Pin.Click += (_, _) => TogglePin();
         Surface.Bar.MouseLeftButtonDown += (_, e) =>
         {
             if (e.OriginalSource != Surface.Bar || e.ButtonState != MouseButtonState.Pressed) return;
-            _layout.Detach();
-            DragMove();
-            Schedule(false);
+            BeginDrag();
+            try { DragMove(); }
+            finally { EndDrag(); }
         };
         AddGrip(HorizontalAlignment.Left);
         AddGrip(HorizontalAlignment.Right);
-        DpiChanged += (_, _) => { if (IsVisible) Schedule(false); };
+        // A newly measured result icon can also bubble DpiChanged to the window.
+        DpiChanged += (_, e) => { if (e.OriginalSource == this) ScheduleImmediate(); };
         Activated += (_, _) => EndPassive();
         _foregroundCheck.Tick += (_, _) =>
         {
@@ -96,7 +104,7 @@ internal sealed class QueryWindow : Window
     {
         var grip = new Thumb { Width = 6, HorizontalAlignment = side, Cursor = Cursors.SizeWE,
             Opacity = 0, Margin = new Thickness(Shadow - 2, Shadow + 12, Shadow - 2, Shadow + 12) };
-        grip.DragStarted += (_, _) => _layout.Detach();
+        grip.DragStarted += (_, _) => BeginDrag();
         grip.DragDelta += (_, e) =>
         {
             if (_placing) return;
@@ -112,14 +120,15 @@ internal sealed class QueryWindow : Window
             if (left) frame.X = frame.Right - width;
             frame.Width = width;
             Move(frame, scale);
-            Schedule(false);
+            ScheduleImmediate();
         };
-        grip.DragCompleted += (_, _) => WidthSaved?.Invoke(_width);
+        grip.DragCompleted += (_, _) => { EndDrag(); WidthSaved?.Invoke(_width); };
         _root.Children.Add(grip);
     }
 
     internal void Open(string? selected = null, bool activate = false, bool autoQuery = true)
     {
+        CancelResize();
         bool focusEditor = activate || selected == null;
         Rect? intended = null;
         bool keep = _pinned && IsVisible;
@@ -165,7 +174,7 @@ internal sealed class QueryWindow : Window
             Surface.Editor.Focus();
             Keyboard.Focus(Surface.Editor);
         }
-        Schedule(false);
+        ScheduleImmediate();
     }
 
     private void EndPassive()
@@ -186,6 +195,7 @@ internal sealed class QueryWindow : Window
         if (!IsVisible) return false;
         if (!_pinned) { Dismiss(); return false; }
         DisableAutoCopy();
+        CancelResize();
         Hide();
         return true;
     }
@@ -195,7 +205,7 @@ internal sealed class QueryWindow : Window
         if (!_pinned || IsVisible || Exiting) return;
         ShowActivated = false;
         Show();
-        Schedule(false);
+        ScheduleImmediate();
     }
 
     internal void DisableAutoCopy() => _session.DisableAutoCopy();
@@ -204,12 +214,14 @@ internal sealed class QueryWindow : Window
     {
         _session.Cancel();
         Surface.Cards.Children.Clear();
-        Schedule(false);
+        ScheduleImmediate();
     }
 
     private void Submit()
     {
         CancelPendingOcr?.Invoke();
+        // Re-querying the same text skips TextEdited. Retire the old target here too.
+        if (IsResizingContent) CancelResize(keepFrame: true);
         _session.Submit(_getSettings());
     }
 
@@ -217,8 +229,7 @@ internal sealed class QueryWindow : Window
     {
         CancelPendingOcr?.Invoke();
         EndPassive();
-        _refresh?.Abort();
-        _refresh = null;
+        CancelResize();
         _session.Cancel();
         Hide();
         Surface.Editor.Clear();
@@ -229,6 +240,7 @@ internal sealed class QueryWindow : Window
     {
         _layout.Detach();
         Topmost = _pinned = !_pinned;
+        if (IsResizingContent) ScheduleImmediate();
         Surface.Pin.Hint = _pinned ? "取消固定" : "固定窗口";
         Surface.Pin.SetResourceReference(ForegroundProperty, _pinned ? "Link" : "Faint");
     }
@@ -249,27 +261,77 @@ internal sealed class QueryWindow : Window
         e.Handled = true;
     }
 
-    private void Schedule(bool stream)
+    private void BeginDrag()
     {
-        if (!IsVisible) return;
-        // Coalesce changes within this dispatcher turn, before WPF renders new rows
-        // in the old viewport. Batch growth takes precedence over streaming growth.
-        if (_refresh != null)
-        {
-            _pendingStream &= stream;
-            return;
-        }
-        _pendingStream = stream;
+        _layout.Detach();
+        _dragging = true;
+        CancelResize(keepFrame: true);
+    }
+
+    private void EndDrag()
+    {
+        _dragging = false;
+        ScheduleImmediate();
+    }
+
+    private void CancelResize(bool keepFrame = false)
+    {
+        _refresh?.Abort();
+        _refresh = null;
+        _resultTimer.Stop();
+        _pendingStream = null;
+        if (_motion == null) return;
+        var margin = _root.Margin;
+        _motion = null;
+        _root.BeginAnimation(MarginProperty, null);
+        if (!keepFrame) return;
+
+        // Resume from the visible edges, even when the native window has
+        // already moved up to make room for the rest of the transition.
+        var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        CurrentArea(out var frame);
+        frame.Y += Math.Round(margin.Top * scale);
+        frame.Height -= Math.Round(margin.Top * scale) + Math.Round(margin.Bottom * scale);
+        _layout.Interrupt(frame);
+        Move(frame, scale);
+    }
+
+    // Initial placement, typing and manual resizing must track the user immediately.
+    private void ScheduleImmediate()
+    {
+        if (!IsVisible || _refresh != null) return;
+        CancelResize(keepFrame: true);
         _refresh = Dispatcher.InvokeAsync(() =>
         {
             _refresh = null;
-            FitHeight(_pendingStream);
+            ApplyHeight(false, animate: false);
         }, DispatcherPriority.DataBind);
+    }
+
+    // QueryWindowLayout.schedule: collect one 80 ms batch, never reset the timer
+    // on each token. While moving, finish the current frame change before measuring again.
+    private void ScheduleResult(bool stream)
+    {
+        if (!IsVisible || _refresh != null) return;
+        if (_dragging) { ScheduleImmediate(); return; }
+        // A full dictionary result takes precedence over an incremental update.
+        _pendingStream = (_pendingStream ?? true) && stream;
+        if (_motion == null && !_resultTimer.IsEnabled) _resultTimer.Start();
+    }
+
+    private void FlushResults()
+    {
+        _resultTimer.Stop();
+        if (_pendingStream is not bool stream) return;
+        _pendingStream = null;
+        FitHeight(stream);
     }
 
     private double DesiredHeight(double pixelWidth, double scale)
     {
-        // Let WPF round the border, toolbar and row sizes at the current DPI.
+        // Flush changes even on reopen, when the previous query's height may
+        // still be cached and would displace a short query near the screen edge.
+        Surface.UpdateLayout();
         Surface.Frame.Measure(new Size(pixelWidth / scale, double.PositiveInfinity));
         return Math.Ceiling(Surface.Frame.DesiredSize.Height * scale - 1e-6);
     }
@@ -285,19 +347,60 @@ internal sealed class QueryWindow : Window
 
     internal void FitHeight(bool stream)
     {
+        if (_motion != null) { ScheduleResult(stream); return; }
+        ApplyHeight(stream, animate: !_dragging && SystemParameters.ClientAreaAnimation);
+    }
+
+    private void ApplyHeight(bool stream, bool animate)
+    {
         if (!IsVisible || _placing) return;
         var area = CurrentArea(out var current);
         if (area.IsEmpty) return;
         var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
         Surface.Editor.MaxHeight = Math.Max(65, area.Height / scale * .3);
-        // Flush invalidated descendants before measuring the full unconstrained frame.
-        Surface.UpdateLayout();
         var desired = DesiredHeight(current.Width, scale);
         var next = _layout.Resize(area, current, desired, stream, _pinned);
-        if (next != current) Move(next, scale);
         // Only a real work-area or growth limit warrants a scrollbar.
-        Surface.Viewport.VerticalScrollBarVisibility = desired > next.Height + .5
-            ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden;
+        var bars = desired > next.Height + .5 ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden;
+        if (animate && current.X == next.X && current.Width == next.Width &&
+            (Math.Abs(next.Y - current.Y) > .5 || Math.Abs(next.Height - current.Height) > .5))
+        {
+            Surface.Viewport.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
+            AnimateFrame(current, next, scale, bars);
+            return;
+        }
+        if (next != current) Move(next, scale);
+        Surface.Viewport.VerticalScrollBarVisibility = bars;
+    }
+
+    private void AnimateFrame(Rect start, Rect end, double scale, ScrollBarVisibility bars)
+    {
+        // Reserve the full path once. Reallocating a transparent HWND on every
+        // frame stutters. Move both edges together without stretching the text.
+        var bounds = Rect.Union(start, end);
+        Thickness Inset(Rect r) => new(0, (r.Top - bounds.Top) / scale, 0, (bounds.Bottom - r.Bottom) / scale);
+        var duration = TimeSpan.FromMilliseconds(180);
+        var motion = new ThicknessAnimationUsingKeyFrames
+        {
+            Duration = duration,
+            KeyFrames =
+            {
+                new LinearThicknessKeyFrame(Inset(start), TimeSpan.Zero),
+                new SplineThicknessKeyFrame(Inset(end), duration, new KeySpline(0, 0, .58, 1))
+            }
+        };
+        motion.Completed += (_, _) =>
+        {
+            if (_motion != motion) return;
+            _motion = null;
+            _root.BeginAnimation(MarginProperty, null);
+            if (bounds != end) Move(end, scale);
+            if (!_pendingStream.HasValue) Surface.Viewport.VerticalScrollBarVisibility = bars;
+            FlushResults();
+        };
+        _motion = motion;
+        _root.BeginAnimation(MarginProperty, motion);
+        if (bounds != start) Move(bounds, scale);
     }
 
     private void Move(Rect rect, double scale)
@@ -315,7 +418,7 @@ internal sealed class QueryWindow : Window
     protected override void OnClosing(CancelEventArgs e)
     {
         if (!Exiting) { e.Cancel = true; Dismiss(); }
-        else { _refresh?.Abort(); _foregroundCheck.Stop(); _session.Dispose(); }
+        else { CancelResize(); _foregroundCheck.Stop(); _session.Dispose(); }
         base.OnClosing(e);
     }
 

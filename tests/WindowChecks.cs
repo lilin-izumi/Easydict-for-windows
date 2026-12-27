@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Windows.Media.Imaging;
@@ -28,7 +29,7 @@ internal static class WindowChecks
         var panel = new QueryWindow(() => options, () => { }, _ => { }) { Opacity = 0 };
         try
         {
-            using var scrollbars = new ScrollbarProbe(panel.Surface);
+            using var scrollbars = new ScrollbarProbe(panel);
             var before = MouseInput.Foreground;
             panel.Open("good");
             Pump(260);
@@ -39,10 +40,10 @@ internal static class WindowChecks
                 throw new Exception($"Panel geometry: {view.ActualWidth} x {view.ActualHeight}");
             if (live)
             {
-                WaitResult(view);
+                WaitResult(panel);
                 SurfaceChecks.Capture((FrameworkElement)panel.Content, "Live-Word");
                 panel.Open("This is a short sentence.");
-                WaitResult(view);
+                WaitResult(panel);
                 SurfaceChecks.Capture((FrameworkElement)panel.Content, "Live-Sentence");
             }
             options = options with { YoudaoEnabled = false };
@@ -69,7 +70,7 @@ internal static class WindowChecks
         view.Cards.Children.Add(card);
         card.Toggled += () => panel.FitHeight(false);
         panel.FitHeight(false);
-        Pump(60);
+        Settle(panel);
 
         for (int count = 1; count <= 4; count++)
         {
@@ -77,21 +78,22 @@ internal static class WindowChecks
             panel.FitHeight(true);
             Pump(45);
         }
+        Settle(panel);
         double previous = view.ActualHeight;
         Theme.SetFontSize(4);
         panel.FitHeight(false);
-        Pump(70);
+        Settle(panel);
         if (view.ActualHeight <= previous || card.Body.FontSize != 21 || view.Editor.FontSize != 21)
             throw new Exception("Font size did not update input and results");
         Theme.SetFontSize(0);
         panel.FitHeight(false);
-        Pump(60);
+        Settle(panel);
         scrollbars.AssertNoFlash();
         scrollbars.Dispose();
 
         card.Display(new string('译', 6000));
         panel.FitHeight(false);
-        Pump(120);
+        Settle(panel);
         var viewport = view.Viewport;
         if (viewport.ComputedVerticalScrollBarVisibility != Visibility.Visible || viewport.ScrollableHeight <= 0)
             throw new Exception("Long text must remain scrollable");
@@ -99,11 +101,11 @@ internal static class WindowChecks
         Pump(60);
         if (viewport.VerticalOffset <= 0) throw new Exception("Scrolling did not move the viewport");
         card.Arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Pump(80);
+        Settle(panel);
         if (viewport.ComputedVerticalScrollBarVisibility == Visibility.Visible || viewport.ScrollableHeight > 1)
             throw new Exception("Collapsed text left an unnecessary scrollbar");
 
-        using var reopened = new ScrollbarProbe(view);
+        using var reopened = new ScrollbarProbe(panel);
         panel.DismissPassive();
         panel.Open("short");
         Pump(120);
@@ -162,14 +164,17 @@ internal static class WindowChecks
             void KeyDown(Key key) => view.Editor.RaiseEvent(
                 new KeyEventArgs(Keyboard.PrimaryDevice, input, Environment.TickCount, key)
                 { RoutedEvent = Keyboard.PreviewKeyDownEvent });
-            using var scrollbars = new ScrollbarProbe(view);
+            using var scrollbars = new ScrollbarProbe(panel);
             // Substitute a deterministic result after the real submit handler has queued layout.
             var card = new ResultCard("有道词典", "Youdao");
             view.Submit += () => view.Cards.Children.Add(card);
             view.Editor.Text = "example";
             Pump(70);
+            double initial = view.ActualHeight;
             KeyDown(Key.Enter);
-            Pump(100);
+            Settle(panel);
+            if (SystemParameters.ClientAreaAnimation && !scrollbars.SawIntermediateHeight(initial, view.ActualHeight))
+                throw new Exception("Enter skipped the loading row animation");
             if (!view.Cards.Children.Contains(card) || view.Viewport.ScrollableHeight > 1)
                 throw new Exception("Enter did not present a fully visible loading row");
             scrollbars.AssertNoFlash();
@@ -213,47 +218,61 @@ internal static class WindowChecks
     // Checking ScrollableHeight only after a delay misses a transient WPF Auto scrollbar.
     private sealed class ScrollbarProbe : IDisposable
     {
-        private readonly QuerySurface _surface;
-        private int _frames;
+        private readonly QueryWindow _panel;
+        private readonly List<double> _heights = new();
         private int _flashes;
         private string? _first;
 
-        public ScrollbarProbe(QuerySurface view)
+        public ScrollbarProbe(QueryWindow panel)
         {
-            _surface = view;
+            _panel = panel;
             CompositionTarget.Rendering += OnFrame;
         }
 
         private void OnFrame(object? sender, EventArgs e)
         {
-            if (!_surface.IsVisible) return;
-            _frames++;
-            var viewport = _surface.Viewport;
+            if (!_panel.Surface.IsVisible) return;
+            _heights.Add(_panel.Surface.ActualHeight);
+            var viewport = _panel.Surface.Viewport;
+            // A growing viewport clips the new rows until it reaches its target.
+            // A visible scrollbar is still a failure on every single frame.
             if (viewport.ComputedVerticalScrollBarVisibility != Visibility.Visible &&
-                viewport.ScrollableHeight <= 1) return;
+                (_panel.IsResizingContent || viewport.ScrollableHeight <= 1)) return;
             _flashes++;
             _first ??= $"viewport {viewport.ViewportHeight:F1}, extent {viewport.ExtentHeight:F1}";
         }
 
+        public bool SawIntermediateHeight(double start, double end) =>
+            _heights.Exists(h => h > start + 1 && h < end - 1);
+
         public void AssertNoFlash()
         {
-            Console.WriteLine($"Query viewport: {_flashes} scrollbar frames in {_frames} frames");
-            if (_frames == 0 || _flashes != 0) throw new Exception($"Unexpected scrollbar: {_first}");
+            Console.WriteLine($"Query viewport: {_flashes} scrollbar frames in {_heights.Count} frames");
+            if (_heights.Count == 0 || _flashes != 0 || _panel.Surface.Viewport.ScrollableHeight > 1)
+                throw new Exception($"Unexpected scrollbar: {_first}");
         }
 
         public void Dispose() => CompositionTarget.Rendering -= OnFrame;
     }
 
-    private static void WaitResult(QuerySurface surface)
+    private static void WaitResult(QueryWindow panel)
     {
+        var surface = panel.Surface;
         var start = Stopwatch.StartNew();
         var card = (ResultCard)surface.Cards.Children[0];
         while (card.Body.Text.Length == 0 && start.ElapsedMilliseconds < 27000) Pump(100);
-        Pump(200);
+        Settle(panel);
         if (card.RetryButton.IsVisible || card.Body.Text.Length == 0 || !card.Details.IsVisible)
             throw new Exception("Live query failed: " + card.Body.Text);
         Console.WriteLine("Live Youdao response " + card.Body.Text.Length + " chars");
         if (surface.Viewport.ScrollableHeight > 2) throw new Exception("Short translation should fit");
+    }
+
+    private static void Settle(QueryWindow panel)
+    {
+        var start = Stopwatch.StartNew();
+        do { Pump(20); } while (panel.IsResizingContent && start.ElapsedMilliseconds < 2000);
+        if (panel.IsResizingContent) throw new Exception("Panel resize did not settle");
     }
 
     private static void Pump(int milliseconds)

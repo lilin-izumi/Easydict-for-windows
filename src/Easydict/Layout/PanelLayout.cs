@@ -29,6 +29,13 @@ public sealed class PanelLayout
     /// <summary>Pinning or dragging fixes the top edge until the next independent placement.</summary>
     public void Detach() => _anchor = null;
 
+    // An interrupted transition never reached the target used by Resize.
+    internal void Interrupt(Rect visible)
+    {
+        if (_anchor.HasValue) _anchor = visible.TopLeft;
+        _lastHeight = visible.Height;
+    }
+
     public Rect Resize(Rect workArea, Rect current, double desiredHeight, bool streaming, bool pinned)
     {
         if (pinned || (_anchor is Point anchor &&

@@ -26,6 +26,14 @@ public static class LayoutChecks
         Check(frame, -1200, 700, 420, 250);
         Check(panel.Resize(area, frame, 140, false, false), -1200, 700, 420, 140);
 
+        // Starting another query midway through an upward move must not be
+        // mistaken for a manual drag away from the mouse anchor.
+        frame = panel.Place(area, cursor, 420, 140, true);
+        panel.Resize(area, frame, 350, false, false);
+        frame = new Rect(-1200, 720, 420, 230);
+        panel.Interrupt(frame);
+        Check(panel.Resize(area, frame, 300, false, false), -1200, 650, 420, 300);
+
         // A stream spends at most two moves. A batch may still grow after that.
         frame = panel.Place(area, cursor, 420, 140, true);
         frame = panel.Resize(area, frame, 201, true, false);
