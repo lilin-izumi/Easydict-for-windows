@@ -64,7 +64,7 @@ internal static class SurfaceChecks
         using (var context = visual.RenderOpen())
         {
             var size = new Rect(0,0,view.ActualWidth,view.ActualHeight);
-            var brush = new VisualBrush(view) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = size };
+            var brush = new VisualBrush(view) { AutoLayoutContent = false, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = size };
             context.DrawRectangle(brush, null, size);
         }
         output.Render(visual);

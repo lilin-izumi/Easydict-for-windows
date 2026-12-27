@@ -1,13 +1,15 @@
 using System;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using Easydict.UI;
 using Screen = System.Windows.Forms.Screen;
 
 namespace Easydict.Preferences;
 
-// Compact subset of GeneralTab, SelectionTab and ServiceCredentialsSection in 2.31.0.
+// SettingsView.swift: preserve the tab order and keep pending edits until confirmation.
 public partial class SettingsWindow : Window
 {
     private readonly Settings _current;
@@ -20,6 +22,12 @@ public partial class SettingsWindow : Window
         _save = save;
         Hotkey.Text = current.Hotkey;
         Selection.IsChecked = current.SelectionEnabled;
+        Scale.Value = current.FontSizeIndex;
+        Minimum.Value = current.MinSelectionLength;
+        NoEnglish.IsChecked = current.ExcludeEnglish;
+        NoChinese.IsChecked = current.ExcludeChinese;
+        AutoPaste.IsChecked = current.AutoQueryPastedText;
+        AutoCopy.IsChecked = current.AutoCopyFirst;
         AtCursor.IsChecked = current.FollowMouse;
         AtRight.IsChecked = !current.FollowMouse;
         SystemTheme.IsChecked = current.Theme == "System";
@@ -29,7 +37,15 @@ public partial class SettingsWindow : Window
         Youdao.IsChecked = current.YoudaoEnabled;
         Secret.Password = current.ApiKey;
         Model.Text = current.Model;
+        SystemTheme.Checked += PreviewAppearance;
+        Light.Checked += PreviewAppearance;
+        Dark.Checked += PreviewAppearance;
     }
+
+    private string Appearance => Dark.IsChecked == true ? "Dark" : Light.IsChecked == true ? "Light" : "System";
+
+    // Keep the preview local to this dialog. Cancelling leaves the query panel untouched.
+    private void PreviewAppearance(object sender, RoutedEventArgs e) => Theme.Apply(Appearance, Resources);
 
     protected override void OnSourceInitialized(EventArgs e)
     {
@@ -46,7 +62,20 @@ public partial class SettingsWindow : Window
     private void LimitToWorkArea(DpiScale dpi)
     {
         var screen = Screen.FromHandle(new WindowInteropHelper(this).Handle);
+        MaxWidth = screen.WorkingArea.Width / dpi.DpiScaleX - 8;
         MaxHeight = screen.WorkingArea.Height / dpi.DpiScaleY * .88;
+    }
+
+    private void MoveWindow(object sender, MouseButtonEventArgs e)
+    {
+        if (e.LeftButton == MouseButtonState.Pressed && e.OriginalSource == sender) DragMove();
+    }
+
+    private void PageChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender == e.OriginalSource && sender is TabControl tabs &&
+            tabs.Template?.FindName("Pages", tabs) is ScrollViewer pages)
+            pages.ScrollToTop();
     }
 
     private void RecordShortcut(object sender, KeyEventArgs e)
@@ -85,6 +114,7 @@ public partial class SettingsWindow : Window
         string apiKey = Secret.Password.Trim();
         if (Youdao.IsChecked != true && apiKey.Length == 0)
         {
+            Tabs.SelectedIndex = 1;
             Error.Text = "请至少启用一项服务";
             return;
         }
@@ -95,8 +125,14 @@ public partial class SettingsWindow : Window
             {
                 Hotkey = Hotkey.Text,
                 SelectionEnabled = Selection.IsChecked == true,
+                FontSizeIndex = (int)Scale.Value,
+                MinSelectionLength = (int)Minimum.Value,
+                ExcludeEnglish = NoEnglish.IsChecked == true,
+                ExcludeChinese = NoChinese.IsChecked == true,
+                AutoQueryPastedText = AutoPaste.IsChecked == true,
+                AutoCopyFirst = AutoCopy.IsChecked == true,
                 FollowMouse = AtCursor.IsChecked == true,
-                Theme = Dark.IsChecked == true ? "Dark" : Light.IsChecked == true ? "Light" : "System",
+                Theme = Appearance,
                 StartAtLogin = Startup.IsChecked == true,
                 YoudaoEnabled = Youdao.IsChecked == true,
                 ApiKey = apiKey,

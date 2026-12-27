@@ -1,5 +1,8 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/Easydict;component/UI/ScrollBars.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
     <!-- Windows does not draw regional-indicator pairs as flags. Use the same
          language mapping as the upstream TranslationLanguage metadata. -->
     <DrawingImage x:Key="EnglishFlag">

@@ -35,6 +35,7 @@ internal static class Program
         IconChecks.Run();
         TrayMenuChecks.Run(Array.IndexOf(args, "--render") >= 0);
         ClipboardChecks.Run();
+        PreferencesChecks.Run(Array.IndexOf(args, "--render") >= 0);
         SurfaceChecks.Run(Array.IndexOf(args, "--render") >= 0);
         Console.WriteLine("Query surface checks passed");
         bool live = Array.IndexOf(args, "--online") >= 0;

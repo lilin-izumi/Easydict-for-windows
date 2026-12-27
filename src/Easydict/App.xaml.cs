@@ -201,7 +201,6 @@ public partial class App : Application
         {
             _dialog = new SettingsWindow(_settings, SaveSettings);
             if (_panel.IsVisible) _dialog.Owner = _panel;
-            else _dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
             _dialog.ShowDialog();
         }
         finally

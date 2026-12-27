@@ -47,14 +47,7 @@ internal static class WindowChecks
             panel.DismissPassive();
             if (panel.IsVisible || view.Query.Length != 0 || view.Cards.Children.Count != 0)
                 throw new Exception("A passive panel did not dismiss cleanly.");
-            var dialog = new SettingsWindow(options, _ => throw new Exception("Unexpected write"));
-            var content = (Border)dialog.Content;
-            content.Background = dialog.Background;
-            content.Measure(new Size(432, 900));
-            content.Arrange(new Rect(0,0,432,content.DesiredSize.Height));
-            content.UpdateLayout();
-            SurfaceChecks.Capture(content, "Preferences");
-            dialog.Close();
+            PreferencesChecks.ShowDialog();
         }
         finally
         {

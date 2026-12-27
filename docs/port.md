@@ -14,6 +14,7 @@
 | View/Query/Results/ResultCardView.swift、ResultRowState.swift、Controls/LoadingDotsView.swift | UI/ResultCard.xaml、UI/LoadingDots.cs | 标题高 28，加载时五点依次脉动，折叠和等待阶段均不预留正文。 |
 | View/Query/Session/QuerySession.swift | UI/QuerySession.cs | 同步发起两路请求，独立显示、重试和折叠。换词、收起、切换服务时取消旧请求并丢弃迟到的结果。 |
 | View/Appearance/QueryColors.swift、App/Localizable.xcstrings | UI/Theme.cs、Preferences/SettingsWindow.xaml | 采用原版配色和中文术语。按本版范围合并相关设置。 |
+| View/Settings/SettingsView.swift、View/Settings/Tabs/ | Preferences/SettingsWindow.xaml、SettingsControls.xaml、UI/Theme.cs | 按原版顺序保留通用、服务、翻译、划词。原版 960 × 720 的内容在 Windows 精简为 630 × 476 DIP。两项服务同页直接配置。开关、滑块和输入焦点跟随 Windows 强调色。外观在设置窗口内预览，点完成后再应用。 |
 | View/Settings/Tabs/GeneralTab.swift、Configuration/AppConfiguration.swift | UI/Theme.cs、UI/QueryWindow.cs | 输入和译文使用 100% 到 140% 的五档字号，可用 Ctrl 加减号调节。识别语言和固定图钉保留原作 #007AFF。 |
 | View/Settings/Tabs/SelectionTab.swift、Feature/Selection/PopButtonController.swift | Selection/SelectionMonitor.cs | 按可见字符计数。空选区总是跳过，最小长度取 1–50。按本地语向推断排除简体中文或英语，纯数字等无中英文特征的内容归入英语。此筛选仅影响自动划词。 |
 | View/Window/PopButtonWindow.swift、Feature/Selection | Selection/ | 不抢焦点的 23 × 23 DIP 角标，右移 18、下移 12。只使用系统公开选区，忽略密码框、空选区及超过 16,384 个 UTF-16 单元的选区。 |
@@ -23,11 +24,11 @@
 
 ## 验证
 
-默认的 `dotnet run -c Release --project tests` 离线检查位置、选区、词典数据、流式分片、断流、设置加密及界面布局。可在命令末尾加 `--` 和以下选项。桌面测试需在未运行本应用时单独执行。
+默认的 `dotnet run -c Release --project tests` 离线检查位置、选区、词典数据、流式分片、断流、设置加密、托盘菜单、设置页和界面布局。剪贴板测试使用内存样例，不读取或写入系统剪贴板。可在命令末尾加 `--` 和以下选项。桌面测试需在未运行本应用时单独执行。
 
 | 选项 | 作用 |
 | --- | --- |
-| `--render` | 用固定样例渲染深浅色、窄窗口和多服务卡片到 artifacts/ |
+| `--render` | 用固定样例渲染深浅色、窄窗口、多服务卡片、托盘和语向菜单、四个设置页到 artifacts/ |
 | `--window` | 在真实 WPF 窗口逐帧检查短结果、长文滚动、折叠及重开，验证焦点及设置页 |
 | `--input` | 短暂获取焦点，验证热键注册、重新绑定、输入、Enter 呈现及 Esc 收起 |
 | `--background` | 验证后台启动与关闭。临时创建托盘图标并注册系统事件 |

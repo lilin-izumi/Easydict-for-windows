@@ -13,8 +13,9 @@ internal static class Theme
     }
 
     // Easydict/View/Appearance/QueryColors.swift
-    public static void Apply(string name)
+    public static void Apply(string name, ResourceDictionary? resources = null)
     {
+        resources ??= Application.Current.Resources;
         bool dark = name == "Dark" || name == "System" &&
             Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
                               "AppsUseLightTheme", 1) is 0;
@@ -22,7 +23,7 @@ internal static class Theme
         {
             var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark ? night : light));
             brush.Freeze();
-            Application.Current.Resources[key] = brush;
+            resources[key] = brush;
         }
         Set("Panel", "#FFFFFF", "#232325");
         Set("Input", "#F4F4F4", "#303132");
@@ -32,9 +33,13 @@ internal static class Theme
         Set("Faint", "#76767A", "#ACACB0");
         Set("Tint", "#121212", "#FFFFFF");
         Set("Link", "#007AFF", "#007AFF");
-        Application.Current.Resources["Accent"] = SystemColors.AccentColorBrush;
+        resources["Accent"] = SystemColors.AccentColorBrush;
         if (!Application.Current.Resources.Contains("QueryFontSize")) SetFontSize(0);
         Set("Hover", "#13000000", "#20FFFFFF");
+        Set("Hairline", "#18000000", "#22FFFFFF");
+        Set("Track", "#C6C6CA", "#636368");
+        Set("SegmentFill", "#FFFFFF", "#656568");
+        Set("ErrorText", "#BD3025", "#FF8980");
         Set("Chip", "#E7E7E9", "#404143");
         Set("Edge", "#25000000", "#30FFFFFF");
     }
