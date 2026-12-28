@@ -38,6 +38,9 @@ internal static class SelectionReader
     internal static Task<string?> ReadAsync(nint source, Point anchor, int initialDelay, Func<bool> isCurrent) =>
         ReadWhenReadyAsync(initialDelay, isCurrent, active => ReadAt(source, anchor, active));
 
+    internal static Task<string?> ReadFocusedAsync(nint source, Func<bool> isCurrent) =>
+        ReadWhenReadyAsync(0, isCurrent, active => ReadFocused(source, active));
+
     internal delegate SelectionRead ReadSelection(Func<bool> active);
 
     internal static async Task<string?> ReadWhenReadyAsync(int initialDelay, Func<bool> isCurrent, ReadSelection read)
@@ -106,6 +109,22 @@ internal static class SelectionReader
             if (result.Status != SelectionStatus.NoPattern) return result;
         }
         return hit;
+    }
+
+    private static SelectionRead ReadFocused(nint source, Func<bool> active)
+    {
+        if (source == 0 || !active()) return new(SelectionStatus.OutsideWindow);
+        var focus = AutomationElement.FocusedElement;
+        if (focus?.Current.IsPassword == true) return new(SelectionStatus.Protected);
+        if (focus != null && focus.Current.ProcessId != Environment.ProcessId && BelongsTo(focus, source, active))
+        {
+            var result = ReadAncestors(focus, source, active);
+            if (!result.CanContinue) return result;
+        }
+        var cursor = MouseInput.Cursor;
+        if (double.IsFinite(cursor.X) && MouseInput.ExternalWindowAt(cursor) == source)
+            return ReadAt(source, cursor, active);
+        return new(SelectionStatus.Empty);
     }
 
     private static SelectionRead ReadAncestors(AutomationElement? element, nint source, Func<bool> active)

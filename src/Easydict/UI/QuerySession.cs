@@ -43,18 +43,35 @@ internal sealed class QuerySession : IDisposable
     internal void Submit(Settings settings)
     {
         Cancel();
-        var text = _view.Query;
+        var text = QueryText.Process(_view.Query, settings);
         _view.Cards.Children.Clear();
         if (text.Length == 0) return;
         _current = new CancellationTokenSource();
         if (settings.AutoCopyFirst) _copySequence = _clipboardSequence();
-        var (from, to) = _view.Direction;
+        var (from, to) = _view.DirectionFor(text);
         _view.Viewport.ScrollToHome();
-        if (settings.YoudaoEnabled)
-            Add(new ResultCard("有道词典", "Youdao"), false, (_, token) => Translator.YoudaoAsync(text, from, to, token));
-        if (settings.ApiKey.Length != 0)
-            Add(new ResultCard("DeepSeek", "DeepSeek", settings.Model), true, (partial, token) =>
-                Translator.DeepSeekAsync(text, from, to, settings.ApiKey, settings.Model, partial, token));
+        foreach (var service in settings.GetServiceOrder())
+        {
+            switch (service)
+            {
+                case Settings.YoudaoServiceId when settings.YoudaoEnabled:
+                    Add(new ResultCard("有道词典", "Youdao"), false, (_, token) =>
+                        Translator.YoudaoAsync(text, from, to, token));
+                    break;
+                case Settings.BingServiceId when settings.BingEnabled:
+                    Add(new ResultCard("Bing 翻译", "Bing"), false, (_, token) =>
+                        Translator.BingAsync(text, from, to, token));
+                    break;
+                case Settings.GoogleServiceId when settings.GoogleEnabled:
+                    Add(new ResultCard("Google 翻译", "Google"), false, (_, token) =>
+                        Translator.GoogleAsync(text, from, to, token));
+                    break;
+                case Settings.DeepSeekServiceId when settings.DeepSeekEnabled:
+                    Add(new ResultCard("DeepSeek", "DeepSeek", settings.Model), true, (partial, token) =>
+                        Translator.DeepSeekAsync(text, from, to, settings.ApiKey, settings.Model, partial, token));
+                    break;
+            }
+        }
         _resize(ResultChange.Batch);
     }
 

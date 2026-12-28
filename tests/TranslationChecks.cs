@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using Easydict.Preferences;
 using Easydict.Translation;
 
 namespace Easydict.Tests;
@@ -34,6 +35,9 @@ public static class TranslationChecks
         Check(string.Concat(chunks) == longInput);
         Check(chunks.All(s => Encoding.UTF8.GetByteCount(s) is > 0 and <= 600 && !char.IsHighSurrogate(s[^1])));
 
+        CheckBingAndGoogle();
+        CheckQueryTextProcessing();
+
         const string events = """
             : keep-alive
 
@@ -56,8 +60,81 @@ public static class TranslationChecks
             Translator.ReadDeepSeekAsync(truncated, _ => { }, default).GetAwaiter().GetResult());
         Throws<InvalidOperationException>(() =>
             Translator.DeepSeekAsync("Hi", "en", "zh-CN", "", "", _ => { }, default).GetAwaiter().GetResult());
+        Throws<InvalidOperationException>(() =>
+            Translator.ValidateDeepSeekAsync("", "deepseek-flash", default).GetAwaiter().GetResult());
+        Throws<InvalidOperationException>(() =>
+            Translator.FetchDeepSeekModelsAsync("", default).GetAwaiter().GetResult());
+        Check(Translator.ParseOpenAIModels("""{"data":[{"id":"deepseek-chat"},{"id":"deepseek-reasoner"},{"id":"DEEPSEEK-CHAT"}]}""")
+            .SequenceEqual(["deepseek-chat", "deepseek-reasoner"]));
+        Throws<InvalidOperationException>(() => Translator.ParseOpenAIModels("""{"data":[]}"""));
         Throws<OperationCanceledException>(() =>
             Translator.YoudaoAsync("Hi", "en", "zh-CN", new CancellationToken(true)).GetAwaiter().GetResult());
+        Throws<OperationCanceledException>(() =>
+            Translator.BingAsync("Hi", "en", "zh-CN", new CancellationToken(true)).GetAwaiter().GetResult());
+        Throws<OperationCanceledException>(() =>
+            Translator.GoogleAsync("Hi", "en", "zh-CN", new CancellationToken(true)).GetAwaiter().GetResult());
+    }
+
+    private static void CheckBingAndGoogle()
+    {
+        const string bingHtml = """
+            <script>var a = {IG:"8E24D5A82C32",x:1}; var params_AbusePreventionHelper = [1700000000000,"tok_abc123",3600000];</script>
+            <div data-iid="translator.5029"></div>
+            """;
+        var cfg = Translator.ParseBingConfig(bingHtml);
+        Check(cfg == ("8E24D5A82C32", "translator.5029", "1700000000000", "tok_abc123", 3600000));
+        Throws<InvalidOperationException>(() => Translator.ParseBingConfig("<html>empty</html>"));
+
+        var bingOk = Translator.ParseBingTranslate("""[{"translations":[{"text":"你好世界","to":"zh-Hans"}]}]""");
+        Check(bingOk == ("你好世界", false));
+        var bingExpired = Translator.ParseBingTranslate("""{"statusCode":205,"errorMessage":"expired"}""");
+        Check(bingExpired == (null, true));
+        Throws<InvalidOperationException>(() => Translator.ParseBingTranslate("[]"));
+
+        const string bingLookup = """
+            [{"translations":[
+              {"posTag":"ADJ","displayTarget":"好"},
+              {"posTag":"ADJ","displayTarget":"优秀"},
+              {"posTag":"NOUN","displayTarget":"好处"}
+            ]}]
+            """;
+        Check(Translator.ParseBingLookup(bingLookup, fromChinese: false) == "adj. 好；优秀\nn. 好处");
+        Check(Translator.ParseBingLookup("[]", fromChinese: false) == null);
+
+        const string googleSentence = """
+            {"sentences":[{"trans":"Hello ","orig":"你好"},{"trans":"world","orig":"世界"}]}
+            """;
+        Check(Translator.ParseGoogleResponse(googleSentence, "你好世界", allowDict: false, fromChinese: true)
+            is { Text: "Hello world", Headword: null });
+
+        const string googleWord = """
+            {"sentences":[{"trans":"好"}],
+             "dict":[{"pos":"adjective","terms":["好","良好"]},{"pos":"noun","terms":["好处"]}]}
+            """;
+        Check(Translator.ParseGoogleResponse(googleWord, "good", allowDict: true, fromChinese: false)
+            is { Text: "adj. 好；良好\nn. 好处", Headword: "good" });
+        Throws<InvalidOperationException>(() =>
+            Translator.ParseGoogleResponse("{}", "empty", allowDict: false, fromChinese: false));
+    }
+
+    private static void CheckQueryTextProcessing()
+    {
+        var defaults = new Settings();
+        Check(QueryText.Process("good", defaults) == "good");
+        Check(QueryText.Process("HTTP", defaults) == "HTTP");
+        Check(QueryText.Process("This is a short sentence.", defaults) == "This is a short sentence.");
+        Check(QueryText.Process("key_value", defaults) == "key value");
+        Check(QueryText.Process("anchoredDraggableState", defaults) == "anchored Draggable State");
+        Check(QueryText.Process("GetHTTPCode", defaults) == "Get HTTP Code");
+        Check(QueryText.Process("\"quoted\"", defaults) == "quoted");
+        Check(QueryText.Process("key_value", defaults with { AutoSplitWords = false }) == "key_value");
+
+        Check(QueryText.Process("// first line\n// second line", defaults) == "first line second line");
+        Check(QueryText.Process("/* block\n * comment */", defaults) == "block comment");
+        Check(QueryText.Process("// keep raw", defaults with { RemoveCodeComments = false }) == "// keep raw");
+
+        Check(QueryText.Process("line1\nline2", defaults) == "line1\nline2");
+        Check(QueryText.Process("line1\r\nline2\nline3", defaults with { ReplaceNewlineWithSpace = true }) == "line1 line2 line3");
     }
 
     private static void Check(bool condition)

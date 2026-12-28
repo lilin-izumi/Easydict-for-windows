@@ -15,12 +15,13 @@ internal sealed partial class TrayMenu : Window
     private readonly ButtonBase[] _items;
     private MouseInput? _mouse;
 
-    internal TrayMenu(bool selectionEnabled, (string Key, Action Run) input, Action paste, Action toggleSelection,
-        (string Key, Action Run) screenshot, (string Key, Action Run) silentOcr, Action settings,
-        Action checkUpdates, Action exit, string? availableVersion = null)
+    internal TrayMenu(bool selectionEnabled, (string Key, Action Run) input, (string Key, Action Run) paste,
+        Action toggleSelection, (string Key, Action Run) screenshot, (string Key, Action Run) silentOcr,
+        Action settings, Action checkUpdates, Action exit, string? availableVersion = null)
     {
         InitializeComponent();
         AutomationProperties.SetAcceleratorKey(Input, input.Key);
+        AutomationProperties.SetAcceleratorKey(Paste, paste.Key);
         AutomationProperties.SetAcceleratorKey(Screenshot, screenshot.Key);
         AutomationProperties.SetAcceleratorKey(SilentOcr, silentOcr.Key);
         Selection.IsChecked = selectionEnabled;
@@ -29,7 +30,7 @@ internal sealed partial class TrayMenu : Window
         Bind(Input, input.Run);
         Bind(Screenshot, screenshot.Run);
         Bind(SilentOcr, silentOcr.Run);
-        Bind(Paste, paste);
+        Bind(Paste, paste.Run);
         Bind(Selection, toggleSelection);
         Bind(Preferences, settings);
         Bind(Updates, checkUpdates);

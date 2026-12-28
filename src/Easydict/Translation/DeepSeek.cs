@@ -108,4 +108,43 @@ public static partial class Translator
         if (published < output.Length) onPartial(result);
         return new TranslationResult(result);
     }
+
+    // Reusable OpenAI-compatible GET /models fetcher (BaseOpenAIService.fetchRemoteModelIDs).
+    private static async Task<string[]> QueryOpenAIModelsAsync(
+        string endpoint, string apiKey, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(apiKey)) throw new InvalidOperationException("请先设置 DeepSeek API Key");
+        var key = apiKey.Trim();
+        foreach (var c in key)
+            if (c is < '!' or > '~') throw new InvalidOperationException("请检查 DeepSeek API Key");
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        using var response = await Client.SendAsync(request, token).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+            throw new InvalidOperationException("请检查 API Key");
+        CheckResponse(response);
+        var json = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+        return ParseOpenAIModels(json);
+    }
+
+    internal static string[] ParseOpenAIModels(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        if (!document.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+            throw new InvalidOperationException("无法解析模型列表");
+
+        var seen = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var models = new System.Collections.Generic.List<string>();
+        foreach (var item in data.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object ||
+                !item.TryGetProperty("id", out var idProp) ||
+                idProp.ValueKind != JsonValueKind.String) continue;
+            var id = idProp.GetString()?.Trim();
+            if (!string.IsNullOrEmpty(id) && seen.Add(id)) models.Add(id);
+        }
+        return models.Count > 0 ? [.. models] : throw new InvalidOperationException("未获取到可用模型");
+    }
 }

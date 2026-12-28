@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -11,6 +13,15 @@ namespace Easydict.Preferences;
 // Windows equivalents of Easydict/Configuration/Defaults and its service preferences.
 public sealed record Settings
 {
+    public const string YoudaoServiceId = "Youdao";
+    public const string BingServiceId = "Bing";
+    public const string GoogleServiceId = "Google";
+    public const string DeepSeekServiceId = "DeepSeek";
+    public const string DefaultServiceOrder = "Youdao,Bing,Google,DeepSeek";
+    public static readonly string[] KnownServices = [YoudaoServiceId, BingServiceId, GoogleServiceId, DeepSeekServiceId];
+    public static readonly string[] DeepSeekPresetModels = ["deepseek-flash", "deepseek-v4-pro"];
+    public const string DefaultSupportedModels = "deepseek-flash, deepseek-v4-pro";
+
     private const string AppName = "Easydict-for-windows";
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private static readonly JsonSerializerOptions Json = new()
@@ -25,25 +36,83 @@ public sealed record Settings
     [JsonIgnore]
     public string ApiKey { get; init; } = "";
     public string Model { get; init; } = "deepseek-flash";
+    public string SupportedModels { get; init; } = DefaultSupportedModels;
     // ShortcutManager+Default.swift maps Option to Alt.
     public string Hotkey { get; init; } = "Alt+A";
+    public string SelectHotkey { get; init; } = "Alt+D";
+    public string PasteboardHotkey { get; init; } = "";
     public string ScreenshotHotkey { get; init; } = "Alt+S";
     public string OcrHotkey { get; init; } = "Alt+Shift+S";
     public bool AutoQueryOcrText { get; init; } = true;
     public bool AutoCopyOcrText { get; init; }
     public string Theme { get; init; } = "System";
     public bool SelectionEnabled { get; init; } = true;
+    public bool AutoQuerySelectedText { get; init; } = true;
+    public bool ClickQuery { get; init; }
     public int MinSelectionLength { get; init => field = Math.Clamp(value, 1, 50); } = 1;
     public bool ExcludeChinese { get; init; }
     public bool ExcludeEnglish { get; init; }
     public bool AutoCopyFirst { get; init; }
     public bool AutoQueryPastedText { get; init; }
+    public bool ReplaceNewlineWithSpace { get; init; }
+    public bool RemoveCodeComments { get; init; } = true;
+    public bool AutoSplitWords { get; init; } = true;
     public int FontSizeIndex { get; init => field = Math.Clamp(value, 0, 4); }
     public bool FollowMouse { get; init; }
     public bool StartAtLogin { get; init; }
     public bool AutoCheckUpdates { get; init; } = true;
     public double PanelWidth { get; init; } = 420;
+    // Match upstream ServiceStore defaults: only Youdao is enabled out of the box among our built-in providers.
     public bool YoudaoEnabled { get; init; } = true;
+    public bool BingEnabled { get; init; }
+    public bool GoogleEnabled { get; init; }
+    public bool DeepSeekEnabled { get; init; }
+    public string ServiceOrder { get; init => field = NormalizeServiceOrder(value); } = DefaultServiceOrder;
+
+    [JsonIgnore]
+    public bool HasEnabledService => YoudaoEnabled || BingEnabled || GoogleEnabled || DeepSeekEnabled;
+
+    public string[] GetServiceOrder() => ServiceOrder.Split(',');
+
+    public bool IsServiceEnabled(string id) => id switch
+    {
+        YoudaoServiceId => YoudaoEnabled,
+        BingServiceId => BingEnabled,
+        GoogleServiceId => GoogleEnabled,
+        DeepSeekServiceId => DeepSeekEnabled,
+        _ => false
+    };
+
+    public static string[] ParseSupportedModels(string? value)
+    {
+        var list = new List<string>();
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            foreach (var raw in value.Split([',', '，', '\r', '\n'],
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (raw.Length > 0 && !list.Contains(raw, StringComparer.Ordinal))
+                    list.Add(raw);
+            }
+        }
+        return [.. list];
+    }
+
+    public static string NormalizeServiceOrder(string? value)
+    {
+        var seen = new List<string>(KnownServices.Length);
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            foreach (var raw in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var match = KnownServices.FirstOrDefault(id => id.Equals(raw, StringComparison.OrdinalIgnoreCase));
+                if (match != null && !seen.Contains(match)) seen.Add(match);
+            }
+        }
+        foreach (var id in KnownServices)
+            if (!seen.Contains(id)) seen.Add(id);
+        return string.Join(',', seen);
+    }
 
     // Do not let the record's generated diagnostic string expose the service key.
     public override string ToString() => nameof(Settings);
@@ -84,6 +153,21 @@ public sealed record Settings
             // choice of Ctrl+Alt+T must survive subsequent launches.
             if (!document.RootElement.TryGetProperty(nameof(ScreenshotHotkey), out _) && value.Hotkey == "Ctrl+Alt+T")
                 value = value with { Hotkey = "Alt+A" };
+            // Pre-toggle installs enabled DeepSeek solely by storing an API key.
+            if (!document.RootElement.TryGetProperty(nameof(DeepSeekEnabled), out _) && value.ApiKey.Length > 0)
+                value = value with { DeepSeekEnabled = true };
+            // Keep any previously customized model visible in the SupportedModels list.
+            if (!document.RootElement.TryGetProperty(nameof(SupportedModels), out _) &&
+                !string.IsNullOrWhiteSpace(value.Model))
+            {
+                var models = ParseSupportedModels(value.SupportedModels);
+                if (!models.Contains(value.Model.Trim(), StringComparer.Ordinal))
+                    value = value with { SupportedModels = $"{value.Model.Trim()}, {value.SupportedModels}" };
+            }
+            // Avoid colliding with an older custom shortcut when introducing Alt+D.
+            if (!document.RootElement.TryGetProperty(nameof(SelectHotkey), out _) &&
+                (value.Hotkey == "Alt+D" || value.ScreenshotHotkey == "Alt+D" || value.OcrHotkey == "Alt+D"))
+                value = value with { SelectHotkey = "" };
             return value;
         }
         catch (FileNotFoundException) { return new Settings(); }

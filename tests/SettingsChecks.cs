@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using Easydict.Preferences;
 
@@ -17,12 +18,20 @@ public static class SettingsChecks
             if (defaults != new Settings() || File.Exists(path) || !defaults.AutoCheckUpdates)
                 throw new InvalidOperationException("Missing file did not return clean defaults.");
             if (defaults.MinSelectionLength != 1 || defaults.ExcludeChinese || defaults.ExcludeEnglish ||
-                defaults.FontSizeIndex != 0 || defaults.AutoCopyFirst || defaults.AutoQueryPastedText)
-                throw new InvalidOperationException("New preferences changed the default query behavior.");
+                defaults.FontSizeIndex != 0 || defaults.AutoCopyFirst || defaults.AutoQueryPastedText ||
+                !defaults.AutoQuerySelectedText || defaults.ClickQuery ||
+                defaults.ReplaceNewlineWithSpace || !defaults.RemoveCodeComments || !defaults.AutoSplitWords)
+                throw new InvalidOperationException("Default query or selection preferences differ from Easydict.");
 
-            if (defaults.Hotkey != "Alt+A" || defaults.ScreenshotHotkey != "Alt+S" ||
-                defaults.OcrHotkey != "Alt+Shift+S" || !defaults.AutoQueryOcrText || defaults.AutoCopyOcrText)
-                throw new InvalidOperationException("Shortcut or OCR defaults differ from Easydict.");
+            if (!defaults.YoudaoEnabled || defaults.BingEnabled || defaults.GoogleEnabled || defaults.DeepSeekEnabled ||
+                defaults.ServiceOrder != Settings.DefaultServiceOrder)
+                throw new InvalidOperationException("Default enabled services or order differ from Easydict.");
+
+            if (defaults.Hotkey != "Alt+A" || defaults.SelectHotkey != "Alt+D" || defaults.PasteboardHotkey != "" ||
+                defaults.ScreenshotHotkey != "Alt+S" || defaults.OcrHotkey != "Alt+Shift+S" ||
+                !defaults.AutoQueryOcrText || defaults.AutoCopyOcrText ||
+                defaults.SupportedModels != Settings.DefaultSupportedModels)
+                throw new InvalidOperationException("Shortcut, OCR or model defaults differ from Easydict.");
 
             File.WriteAllText(path, """{"Hotkey":"Ctrl+Alt+T","FollowMouse":true}""");
             if (Settings.LoadFrom(path) != (defaults with { FollowMouse = true }))
@@ -30,18 +39,42 @@ public static class SettingsChecks
             File.WriteAllText(path, """{"Hotkey":"Alt+X"}""");
             if (Settings.LoadFrom(path).Hotkey != "Alt+X")
                 throw new InvalidOperationException("Migration reset a custom shortcut.");
+            File.WriteAllText(path, """{"Hotkey":"Alt+D"}""");
+            if (Settings.LoadFrom(path).SelectHotkey != "")
+                throw new InvalidOperationException("SelectHotkey default collided with an existing Alt+D shortcut.");
             (defaults with { Hotkey = "Ctrl+Alt+T" }).SaveTo(path);
             if (Settings.LoadFrom(path).Hotkey != "Ctrl+Alt+T")
                 throw new InvalidOperationException("Migration must not repeat.");
 
+            // Legacy files with an API key but no DeepSeekEnabled property should keep DeepSeek active.
+            var withKey = defaults with { ApiKey = Guid.NewGuid().ToString("N"), DeepSeekEnabled = false };
+            withKey.SaveTo(path);
+            if (Settings.LoadFrom(path).DeepSeekEnabled)
+                throw new InvalidOperationException("Explicit DeepSeekEnabled=false was overwritten.");
+            var legacyKeyJson = File.ReadAllText(path).Replace("\"DeepSeekEnabled\": false,", "");
+            File.WriteAllText(path, legacyKeyJson);
+            if (!Settings.LoadFrom(path).DeepSeekEnabled)
+                throw new InvalidOperationException("Legacy API key did not migrate to DeepSeekEnabled=true.");
+
+            // Legacy files with a custom Model but no SupportedModels property should include that model.
+            File.WriteAllText(path, """{"Model":"deepseek-chat"}""");
+            if (!Settings.ParseSupportedModels(Settings.LoadFrom(path).SupportedModels).Contains("deepseek-chat"))
+                throw new InvalidOperationException("Legacy custom model was not added to SupportedModels.");
+
             var settings = defaults with
             {
-                ApiKey = Guid.NewGuid().ToString("N"), Model = "test-model", Hotkey = "Alt+T",
+                ApiKey = Guid.NewGuid().ToString("N"), Model = "deepseek-v4-pro",
+                SupportedModels = "deepseek-flash, deepseek-v4-pro, deepseek-chat", Hotkey = "Alt+T",
+                SelectHotkey = "Alt+Q", PasteboardHotkey = "Alt+V",
                 ScreenshotHotkey = "F4", OcrHotkey = "Alt+F5", AutoQueryOcrText = false, AutoCopyOcrText = true,
-                SelectionEnabled = false, Theme = "Dark", PanelWidth = 512.5,
+                SelectionEnabled = false, AutoQuerySelectedText = false, ClickQuery = true,
+                Theme = "Dark", PanelWidth = 512.5,
                 MinSelectionLength = 17, ExcludeChinese = true, ExcludeEnglish = true,
                 FontSizeIndex = 3, AutoCopyFirst = true, AutoQueryPastedText = true,
-                StartAtLogin = true, FollowMouse = true, YoudaoEnabled = false, AutoCheckUpdates = false
+                ReplaceNewlineWithSpace = true, RemoveCodeComments = false, AutoSplitWords = false,
+                StartAtLogin = true, FollowMouse = true, AutoCheckUpdates = false,
+                YoudaoEnabled = false, BingEnabled = true, GoogleEnabled = true, DeepSeekEnabled = true,
+                ServiceOrder = "DeepSeek,Google,Bing,Youdao"
             };
             // Only persist to the isolated file. Do not call ApplyStartup here.
             settings.SaveTo(path);
@@ -63,6 +96,9 @@ public static class SettingsChecks
             var legacy = defaults with { Theme = "Light", SelectionEnabled = false, YoudaoEnabled = false };
             if (Settings.LoadFrom(path) != legacy)
                 throw new InvalidOperationException("Legacy settings did not retain preferences and new defaults.");
+
+            if (Settings.NormalizeServiceOrder("Google, unknown, Google, Bing") != "Google,Bing,Youdao,DeepSeek")
+                throw new InvalidOperationException("Service order normalization failed.");
 
             if ((defaults with { FontSizeIndex = -1 }).FontSizeIndex != 0 ||
                 (defaults with { FontSizeIndex = 5 }).FontSizeIndex != 4)

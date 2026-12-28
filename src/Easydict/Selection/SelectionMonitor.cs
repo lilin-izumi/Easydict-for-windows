@@ -100,7 +100,7 @@ public sealed class SelectionMonitor : IDisposable
         if (frame.Contains(cursor)) frame = SelectionRules.Place(area, cursor, scale);
         if (frame.IsEmpty) return;
         _candidate = new Candidate(press.Window, anchor, text, frame, scale, Environment.TickCount64);
-        _icon ??= new SelectionIcon(() => _ = ActivateAsync());
+        _icon ??= new SelectionIcon(() => _ = ActivateAsync(), () => _getSettings?.Invoke().ClickQuery != true);
         _watch.Start();
         _icon.ShowAt(frame);
     }

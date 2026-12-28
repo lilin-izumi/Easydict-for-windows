@@ -8,7 +8,7 @@
 | View/Settings/Tabs/ScreenshotTab.swift、View/Query/Window/QueryWindowManager.swift、View/Query/Session/QuerySession.swift | Capture/CaptureSession.cs、App.xaml.cs、UI/QueryWindow.cs | 截图翻译默认识别后自动查询，可改为先校对。识别到单独的网址时保留在输入区。自动复制识别原文默认关闭。静默截图 OCR 仅复制文字，不发起翻译。识别期间剪贴板有新内容时跳过复制。 |
 | Feature/Screenshot/ScreenshotOverlayView.swift、Screenshot+EventMonitor.swift | Capture/RegionCapture.cs | 按物理像素在内存中定格虚拟桌面，框选后只保留独立的裁剪图供识别。Esc、右键、失焦或过小选区取消。不保存图片或上次区域。 |
 | Service/Providers/Apple、Query/BackgroundQuery.swift | Capture/LocalOcr.cs | 用 Windows.Media.Ocr 代替 Apple Vision。使用已安装的中英文识别包，优先中英混排，纯英文优先使用英语结果。仅在本机识别，保留原有换行，识别限时 10 秒。 |
-| Feature/Shortcut/Model/ShortcutManager+Default.swift、Configuration/Defaults/Defaults+Keys.swift | Preferences/Settings.cs、Platform/Hotkey.cs | Option 映射为 Alt。输入翻译、截图翻译、静默截图 OCR 默认分别为 Alt+A、Alt+S、Alt+Shift+S。读取旧版配置时仅将旧默认值 Ctrl+Alt+T 迁到 Alt+A，已有其他输入快捷键保留。按退格键清除快捷键。启动时被占用的组合不显示在托盘菜单内，仍可点击菜单项执行。 |
+| Feature/Shortcut/Model/ShortcutManager+Default.swift、Configuration/Defaults/Defaults+Keys.swift | Preferences/Settings.cs、Platform/Hotkey.cs | Option 映射为 Alt。输入翻译、划词翻译、截图翻译、静默截图 OCR 默认分别为 Alt+A、Alt+D、Alt+S、Alt+Shift+S，剪贴板翻译默认留空。读取旧版配置时仅将旧默认值 Ctrl+Alt+T 迁到 Alt+A，且仅在未冲突时启用默认 Alt+D，已有自定义快捷键保留。按退格键清除快捷键。启动时被占用的组合不显示在托盘菜单内，仍可点击菜单项执行。 |
 | App/EasydictApp.swift、View/Menu/MenuItemView.swift、View/Query/Controls/LanguageButton.swift | UI/TrayMenu.xaml、UI/Controls.xaml、App.xaml.cs | 原版使用 macOS 系统菜单。Windows 使用 WPF 自绘托盘菜单与语向菜单，浅深色下均以中性灰高亮，托盘增加自动划词开关。菜单打开时与划词共用 Windows 原始鼠标输入。点击菜单外部即可收起，目标应用仍能收到点击。关闭划词时只在菜单显示期间监听鼠标。剪贴板翻译仅在主动触发时读取内容。优先取文本，没有文本时识别图片。 |
 | View/Query/Session/QueryResults.swift、View/Query/QueryViewController.swift | UI/QuerySession.cs、UI/QuerySurface.xaml.cs | 自动查询粘贴文本和自动复制首条译文默认关闭。按服务排列顺序取首行，等待最终成功结果。若查询期间已复制其他内容，跳过本次自动复制。 |
 | View/Query/Window/QueryWindow.swift、QueryWindowManager.swift | UI/QueryWindow.cs、App.xaml.cs | 输入与悬停共用浮窗。悬停查看保留原应用焦点，用户点击后才激活。未固定时点击外部收起。 |
@@ -17,19 +17,22 @@
 | View/Query/Controls/QueryTitleBar.swift、LanguageBarView.swift | UI/QuerySurface.xaml、UI/Controls.xaml | 保留图钉和设置入口。两侧语向居中。Windows 用矢量旗帜替代地区 emoji。 |
 | View/Query/QueryTable.swift、Input/QueryInputToolbar.swift | UI/QuerySurface.xaml | 左右各 10，纵向间距 7，语言栏高 35，卡片半径 8。 |
 | View/Query/Results/ResultCardView.swift、ResultHeaderView.swift、ResultRowState.swift、Controls/LoadingDotsView.swift | UI/ResultCard.xaml、UI/LoadingDots.cs | 标题高 28，加载时五点依次脉动，折叠和等待阶段均不预留正文。正文出现或收起时箭头用 200 毫秒转向。手动切换立即响应，跳过结果合并等待。 |
-| View/Query/Session/QuerySession.swift | UI/QuerySession.cs | 同步发起两路请求，独立显示、重试和折叠。换词、收起、切换服务时取消旧请求并丢弃迟到的结果。 |
+| View/Query/Session/QuerySession.swift | UI/QuerySession.cs | 按设置顺序同步发起已启用的服务请求，独立显示、重试和折叠。换词、收起、切换服务或文本预处理时取消旧请求并丢弃迟到的结果。 |
+| Query/String+HandleInputText.swift、Utility/Extensions/String/ | Translation/QueryText.cs、UI/QuerySession.cs | 保留输入框原文本，查询前按设置依次拆分标识符（默认开启，不含 Apple 词典二次校验）、移除代码注释符号（默认开启）及替换换行为空格（默认关闭）。 |
 | View/Appearance/QueryColors.swift、App/Localizable.xcstrings | UI/Theme.cs、Preferences/SettingsWindow.xaml | 采用原版配色和中文术语。按本版范围合并相关设置。 |
-| View/Settings/SettingsView.swift、View/Settings/Tabs/ | Preferences/SettingsWindow.xaml、SettingsControls.xaml、UI/Theme.cs | 按原版顺序保留通用、服务、翻译、划词、截图。原版 960 × 720 的内容在 Windows 精简为 630 × 476 DIP。两项服务同页直接配置。开关、滑块和输入焦点跟随 Windows 强调色。外观在设置窗口内预览，点完成后再应用。 |
+| View/Settings/SettingsView.swift、View/Settings/Tabs/、View/Settings/Service/、View/Settings/Components/SheetChevronRow.swift | Preferences/SettingsWindow.xaml、SettingsControls.xaml、UI/Theme.cs | 按原版顺序保留通用、服务、翻译、划词、截图，沿用原版二级 Sheet 弹窗（检查更新、查询窗口与显示、查询行为与文本处理、图标触发条件，仅点「完成」或按 Esc 关闭）及左右分栏服务页（左侧拖拽排序列表含 `no-key`/`key` 徽标与迷你开关，选中行采用半透明强调色底色；右侧显示选中服务详情）。原版 960 × 720 的内容在 Windows 精简为 720 × 500 DIP。默认仅启用有道，与原版一致；旧版已保存 API Key 时自动迁移开启 DeepSeek；DeepSeek 沿用原版「API Key（带显隐切换）+ 支持的模型 + 获取模型列表（复用 OpenAI 兼容 `/models` 接口）+ 使用模型下拉选择 + 验证」。开关、滑块、输入焦点、列表选中行与「完成」主按钮统一跟随 Windows 强调色，并自动计算深浅色可读对比度。外观在设置窗口内预览，点完成后再应用。 |
 | View/Settings/Tabs/GeneralTab.swift、Configuration/AppConfiguration.swift | UI/Theme.cs、UI/QueryWindow.cs | 查询内容使用 100% 到 140% 的五档字号。设置页仅在轨道内标出中间三档，当前档由滑块标示，支持点击、拖动或在查询窗口用 Ctrl 加减号调节。识别语言和固定图钉保留原作 #007AFF。 |
 | View/Query/Text/QueryMenuTextView.swift、QueryEditor.swift、ResultTextLabel.swift、Feature/Markdown/TranslationResultLabel.swift | UI/Controls.xaml、UI/QuerySurface.xaml、UI/Theme.cs | 原版默认字号 14 pt，额外行距 4 pt。Windows 沿用 Segoe UI 和微软雅黑 UI，输入、提示和译文默认字号 15 DIP、行高 22 DIP。提示按快捷键换行，输入首字时保持高度。WPF 纯文本框保留原始换行，未额外模拟 AppKit 的 0.2 pt 字距和相邻非空段落的段前距。 |
 | View/Query/Results/ResultContentView.swift、WordEntryView.swift、ResultHeaderView.swift | UI/ResultCard.xaml、UI/Theme.cs | 词头默认 24 DIP 半粗，音标 13 DIP，均随正文和行高同步缩放，服务名保持 13 DIP。英美音标可在同一行显示，宽度不足时按组换行。 |
-| View/Settings/Tabs/SelectionTab.swift、Feature/Selection/PopButtonController.swift | Selection/SelectionMonitor.cs | 按可见字符计数。空选区总是跳过，最小长度取 1–50。按本地语向推断排除简体中文或英语，纯数字等无中英文特征的内容归入英语。此筛选仅影响自动划词。 |
+| View/Settings/Tabs/SelectionTab.swift、Feature/Selection/PopButtonController.swift、View/Window/PopButtonWindow.swift | Selection/SelectionMonitor.cs、Selection/SelectionIcon.cs、Selection/SelectionReader.cs | 支持「划词后自动查询」（默认开启）和「点击图标后才查询」（默认关闭，开启后悬停不触发）。「划词翻译」快捷键通过 Windows UI Automation 读取当前焦点选区，不模拟复制。按可见字符计数，空选区总是跳过，最小长度取 1–50。按本地语向推断排除简体中文或英语，纯数字等无中英文特征的内容归入英语。此筛选仅影响自动划词。 |
 | View/Window/PopButtonWindow.swift、Feature/Selection/EventMonitor.swift | Selection/MouseInput.cs、Selection/SelectionMonitor.cs、Selection/SelectionIcon.cs | 不抢焦点的 23 × 23 DIP 角标，右移 18、下移 12。拖选时滚动保留按下状态，松手后在原窗口内按松手位置重新定位。指针移入预定位置时让角标避开指针。显示后开始计时，悬停或点击时复核同一位置的选区，文本一致才查询。 |
 | Feature/Selection/SelectionWorkflow.swift、AutoSelection.swift、EventMonitor.swift | Selection/SelectionReader.cs | 自动划词只读 Windows UI Automation 公开选区，不模拟复制、不读剪贴板或整篇文档。命中控件无选区时继续检查上层文本容器，最后检查同窗口内覆盖该位置的焦点控件。拖选松手约 40、100、200 毫秒尝试读取，连击首次等待 150 毫秒。成功即止，共用 1.5 秒时限。换窗、新操作、密码框和超长选区会中止读取。 |
 | Utility/Extensions/String/String+Convenience.swift、Feature/Selection/EventMonitor.swift | Selection/SelectionReader.cs | 同一次 GetSelection 返回的多个范围按文档顺序合并。相邻范围直接接合，分离的范围用换行隔开，跳过未选内容，拒绝重叠范围。合计上限为 16,384 个 UTF-16 单元。沿用上游的 U+FFFC 对象占位符清理，保留内部换行和零宽连接符。 |
 | Query/Language/TranslationLanguage.swift | UI/QuerySurface.xaml.cs | 仅实现中英双向，按字符比例推断，混合文本可手动纠正。 |
 | Service/Providers/Youdao | Translation/Youdao.cs | 短词先查有道线上词典，未命中或长句使用有道移动网页表单，按段分批。没有复用上游凭据。 |
-| Service/Providers/DeepSeek、Service/Streaming/Prompt/StreamService+Prompt.swift | Translation/DeepSeek.cs | 仅调用 DeepSeek 官方接口，按 80 ms 节流展示流式译文。 |
+| Service/Providers/Bing | Translation/Bing.cs | 使用公开网页会话令牌调用 `ttranslatev3` 翻译，短词附查 `tlookupv3` 词性释义，205 失效时自动刷新一次，默认关闭，不复用上游词典凭据。 |
+| Service/Providers/Google | Translation/Google.cs | 使用公开 `translate.googleapis.com` `gtx` 接口翻译，短词附带词性释义，按 UTF-8 字节分段，默认关闭。 |
+| Service/Providers/DeepSeek、Service/Streaming/Prompt/StreamService+Prompt.swift | Translation/DeepSeek.cs | 仅调用 DeepSeek 官方接口，按 80 ms 节流展示流式译文，支持独立开关与在线验证。 |
 
 ## Windows 更新与打包
 
@@ -125,4 +128,4 @@ Windows 安装与更新使用 [Velopack](https://github.com/velopack/velopack)�
 
 README 中的 `docs/images/logo.png` 取自上述 logo 图集。查询窗口、截图设置页和托盘菜单配图使用 WPF 测试的固定例句、模拟结果与默认设置离屏渲染。配图未采集真实桌面或个人数据。
 
-Youdao.png、DeepSeek.png 来自同一资源目录下 service-icon 的对应图集。品牌标识权归各自权利人，使用仅为识别相应服务。
+Youdao.png、Bing.png、Google.png、DeepSeek.png 来自同一资源目录下 service-icon 的对应图集。品牌标识权归各自权利人，使用仅为识别相应服务。

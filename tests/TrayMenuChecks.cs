@@ -30,7 +30,8 @@ internal static class TrayMenuChecks
                     called = action;
                 };
                 string ocr = enabled ? "Alt+Shift+S" : "Ctrl+Alt+Shift+F20";
-                var menu = new TrayMenu(enabled, (shortcut, Record(0)), Record(1), Record(2),
+                string paste = enabled ? "Alt+V" : "";
+                var menu = new TrayMenu(enabled, (shortcut, Record(0)), (paste, Record(1)), Record(2),
                     ("Alt+S", Record(3)), (ocr, Record(4)), Record(5), Record(6), Record(7),
                     enabled ? null : "0.10.0");
                 menu.Closed += (_, _) => closed = true;
@@ -46,6 +47,7 @@ internal static class TrayMenuChecks
                 var check = (Path)menu.Selection.Template.FindName("Check", menu.Selection);
                 if ((check.Visibility == Visibility.Visible) != enabled ||
                     AutomationProperties.GetAcceleratorKey(menu.Input) != shortcut ||
+                    AutomationProperties.GetAcceleratorKey(menu.Paste) != paste ||
                     AutomationProperties.GetAcceleratorKey(menu.Screenshot) != "Alt+S" ||
                     AutomationProperties.GetAcceleratorKey(menu.SilentOcr) != ocr)
                     throw new Exception("Stale selection state or shortcut in tray menu");
@@ -71,7 +73,7 @@ internal static class TrayMenuChecks
         void RunCommand() => commands++;
         TrayMenu Open(bool selection)
         {
-            var menu = new TrayMenu(selection, ("Alt+A", RunCommand), RunCommand, RunCommand,
+            var menu = new TrayMenu(selection, ("Alt+A", RunCommand), ("", RunCommand), RunCommand,
                 ("Alt+S", RunCommand), ("Alt+Shift+S", RunCommand), RunCommand, RunCommand, RunCommand) { Opacity = 0 };
             menu.ShowAtCursor();
             Flush();

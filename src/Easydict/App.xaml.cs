@@ -90,9 +90,37 @@ public partial class App : Application
     {
         if (_dialog != null) { _dialog.RecordRegisteredShortcut(key); return; }
         if (_capture.Selecting) return;
-        if (command != Shortcut.Input) { CaptureText(command == Shortcut.SilentOcr); return; }
-        if (_panel.IsVisible && _panel.IsActive && _panel.Surface.Editor.IsKeyboardFocusWithin) _panel.Dismiss();
-        else OpenInput();
+        switch (command)
+        {
+            case Shortcut.Input:
+                if (_panel.IsVisible && _panel.IsActive && _panel.Surface.Editor.IsKeyboardFocusWithin) _panel.Dismiss();
+                else OpenInput();
+                break;
+            case Shortcut.Select:
+                _ = TranslateSelectedAsync();
+                break;
+            case Shortcut.Pasteboard:
+                TranslateClipboard();
+                break;
+            default:
+                CaptureText(command == Shortcut.SilentOcr);
+                break;
+        }
+    }
+
+    private async Task TranslateSelectedAsync()
+    {
+        if (_settingsDamaged) { OpenSettings(); return; }
+        _menu?.Close();
+        _selection?.Dismiss();
+        var foreground = MouseInput.Foreground;
+        if (foreground == 0) { Notify("未读取到选中文本"); return; }
+        var text = await SelectionReader.ReadFocusedAsync(foreground,
+            () => _dialog == null && !_panel.Exiting && MouseInput.Foreground == foreground);
+        if (_dialog != null || _panel.Exiting) return;
+        if (string.IsNullOrWhiteSpace(text)) { Notify("未读取到选中文本"); return; }
+        _capture.Cancel();
+        _panel.Open(text, activate: true, autoQuery: _settings.AutoQuerySelectedText);
     }
 
     private void CaptureText(bool silent)
@@ -126,7 +154,7 @@ public partial class App : Application
             if (_dialog != null) { _dialog.Activate(); return; }
             _menu?.Close();
             _menu = new TrayMenu(_selection != null, (_hotkeys.Registered(Shortcut.Input), OpenInput),
-                TranslateClipboard, ToggleSelection,
+                (_hotkeys.Registered(Shortcut.Pasteboard), TranslateClipboard), ToggleSelection,
                 (_hotkeys.Registered(Shortcut.Screenshot), () => CaptureText(false)),
                 (_hotkeys.Registered(Shortcut.SilentOcr), () => CaptureText(true)), OpenSettings,
                 () => OpenSettings(checkUpdates: true), ExitApplication, _updates.AvailableVersion);
@@ -206,7 +234,7 @@ public partial class App : Application
             {
                 if (_dialog != null || _capture.Selecting) return;
                 _capture.Cancel();
-                _panel.Open(text);
+                _panel.Open(text, autoQuery: _settings.AutoQuerySelectedText);
             }, () => _settings);
             _selection.ExternalPressed += _panel.DismissPassive;
         }
@@ -276,8 +304,9 @@ public partial class App : Application
 
     private void SaveSettings(Settings next)
     {
-        bool changed = next.Hotkey != _settings.Hotkey || next.ScreenshotHotkey != _settings.ScreenshotHotkey ||
-                       next.OcrHotkey != _settings.OcrHotkey;
+        bool changed = next.Hotkey != _settings.Hotkey || next.SelectHotkey != _settings.SelectHotkey ||
+                       next.PasteboardHotkey != _settings.PasteboardHotkey ||
+                       next.ScreenshotHotkey != _settings.ScreenshotHotkey || next.OcrHotkey != _settings.OcrHotkey;
         if (changed) _hotkeys.Register(next);
         try
         {
@@ -294,7 +323,12 @@ public partial class App : Application
             throw new InvalidOperationException("无法保存设置，请检查快捷键和系统权限");
         }
         if (_settings.ApiKey != next.ApiKey || _settings.Model != next.Model ||
-            _settings.YoudaoEnabled != next.YoudaoEnabled) _panel.ResetResults();
+            _settings.YoudaoEnabled != next.YoudaoEnabled || _settings.BingEnabled != next.BingEnabled ||
+            _settings.GoogleEnabled != next.GoogleEnabled || _settings.DeepSeekEnabled != next.DeepSeekEnabled ||
+            _settings.ServiceOrder != next.ServiceOrder ||
+            _settings.ReplaceNewlineWithSpace != next.ReplaceNewlineWithSpace ||
+            _settings.RemoveCodeComments != next.RemoveCodeComments ||
+            _settings.AutoSplitWords != next.AutoSplitWords) _panel.ResetResults();
         if (_settings.SelectionEnabled && !next.SelectionEnabled) _panel.DismissPassive();
         if (!next.AutoCopyFirst) _panel.DisableAutoCopy();
         _settingsDamaged = false;

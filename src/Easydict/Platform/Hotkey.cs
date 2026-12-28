@@ -8,7 +8,7 @@ using Easydict.Preferences;
 
 namespace Easydict.Platform;
 
-internal enum Shortcut { Input, Screenshot, SilentOcr }
+internal enum Shortcut { Input, Select, Pasteboard, Screenshot, SilentOcr }
 
 internal sealed class GlobalHotkeys : IDisposable
 {
@@ -53,6 +53,8 @@ internal sealed class GlobalHotkeys : IDisposable
         try
         {
             Add(settings.Hotkey, Shortcut.Input);
+            Add(settings.SelectHotkey, Shortcut.Select);
+            Add(settings.PasteboardHotkey, Shortcut.Pasteboard);
             Add(settings.ScreenshotHotkey, Shortcut.Screenshot);
             Add(settings.OcrHotkey, Shortcut.SilentOcr);
         }

@@ -25,7 +25,8 @@ public partial class QuerySurface : UserControl
     }
 
     internal string Query => Editor.Text.Trim();
-    internal (string Source, string Target) Direction => Languages.Resolve(Query, _source, _target, _reversed);
+    internal (string Source, string Target) Direction => DirectionFor(Query);
+    internal (string Source, string Target) DirectionFor(string text) => Languages.Resolve(text, _source, _target, _reversed);
 
     private void Edited(object sender, TextChangedEventArgs e)
     {

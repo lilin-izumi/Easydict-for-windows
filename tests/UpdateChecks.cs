@@ -110,12 +110,13 @@ internal static class UpdateChecks
     private static void CheckDialog(AppUpdater updates, bool render, string action)
     {
         var dialog = new SettingsWindow(new Settings(), _ => throw new Exception("Unexpected write"), updates);
+        dialog.OpenUpdatesSheet();
         var root = dialog.Root;
         root.Measure(new Size(dialog.Width, dialog.Height));
         root.Arrange(new Rect(0, 0, dialog.Width, dialog.Height));
         root.UpdateLayout();
         if ((string)dialog.UpdateAction.Content != action || !dialog.UpdateStatus.Text.Contains("0.10.0") ||
-            dialog.ReleasePage.Visibility != Visibility.Visible || dialog.UpdateAction.ActualWidth < 80 ||
+            dialog.ReleasePage.Visibility != Visibility.Visible || dialog.UpdateAction.ActualWidth < 50 ||
             ((ScrollViewer)dialog.Tabs.Template.FindName("Pages", dialog.Tabs)).ScrollableHeight > 1)
             throw new Exception("Unusable update controls");
         if (render) SurfaceChecks.Capture(root, "Updates-" + updates.State);

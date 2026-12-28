@@ -119,8 +119,11 @@ internal static class WindowChecks
         using var hotkey = new GlobalHotkeys((_, _) => panel.Open());
         try
         {
-            var shortcuts = new Settings { Hotkey = "Ctrl+Alt+Shift+F18",
-                ScreenshotHotkey = "Ctrl+Alt+Shift+F19", OcrHotkey = "Ctrl+Alt+Shift+F20" };
+            var shortcuts = new Settings
+            {
+                Hotkey = "Ctrl+Alt+Shift+F18", SelectHotkey = "Ctrl+Alt+Shift+F22", PasteboardHotkey = "Ctrl+Alt+Shift+F23",
+                ScreenshotHotkey = "Ctrl+Alt+Shift+F19", OcrHotkey = "Ctrl+Alt+Shift+F20"
+            };
             hotkey.Register(shortcuts);
             hotkey.Register(shortcuts with { ScreenshotHotkey = shortcuts.Hotkey, Hotkey = shortcuts.ScreenshotHotkey });
             try
@@ -130,11 +133,14 @@ internal static class WindowChecks
             }
             catch (InvalidOperationException) { }
             if (hotkey.Registered(Shortcut.Input) != shortcuts.ScreenshotHotkey ||
+                hotkey.Registered(Shortcut.Select) != shortcuts.SelectHotkey ||
+                hotkey.Registered(Shortcut.Pasteboard) != shortcuts.PasteboardHotkey ||
                 hotkey.Registered(Shortcut.Screenshot) != shortcuts.Hotkey ||
                 hotkey.Registered(Shortcut.SilentOcr) != shortcuts.OcrHotkey)
                 throw new Exception("Shortcut swap or rollback failed");
-            hotkey.Register(shortcuts with { Hotkey = "Ctrl+Alt+Shift+F21", OcrHotkey = "" });
-            if (hotkey.Registered(Shortcut.SilentOcr) != "") throw new Exception("Cleared shortcut still active");
+            hotkey.Register(shortcuts with { Hotkey = "Ctrl+Alt+Shift+F21", OcrHotkey = "", PasteboardHotkey = "" });
+            if (hotkey.Registered(Shortcut.SilentOcr) != "" || hotkey.Registered(Shortcut.Pasteboard) != "")
+                throw new Exception("Cleared shortcut still active");
             panel.Open("OCR sample", activate: true, autoQuery: false);
             Pump(100);
             if (panel.Surface.Query != "OCR sample" || !panel.Surface.Editor.IsKeyboardFocusWithin)
