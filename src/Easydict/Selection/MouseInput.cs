@@ -84,10 +84,11 @@ internal sealed class MouseInput : IDisposable
     internal static Point Cursor => GetCursorPos(out var p) ? new Point(p.X, p.Y) : new Point(double.NaN, double.NaN);
     internal static nint Foreground => GetForegroundWindow();
     internal static uint DoubleClickTime => GetDoubleClickTime();
+    internal static nint WindowAt(Point point) => WindowFromPoint(new PixelPoint(point));
 
     internal static nint ExternalWindowAt(Point point)
     {
-        var root = RootWindow(WindowFromPoint(new PixelPoint(point)));
+        var root = RootWindow(WindowAt(point));
         GetWindowThreadProcessId(root, out var pid);
         return pid == 0 || pid == Environment.ProcessId ? 0 : root;
     }

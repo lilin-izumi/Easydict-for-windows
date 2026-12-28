@@ -10,7 +10,9 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
+using Easydict.Preferences;
 using Easydict.Selection;
+using Easydict.UI;
 
 namespace Easydict.Tests;
 
@@ -156,14 +158,96 @@ internal static class SelectionReaderChecks
 
     // Send synthetic packets only to our own dispatcher. Simulate the source
     // window and cursor so the test never reads another application's selection.
-    internal static void Hover()
+    internal static void Icons()
     {
-        nint window = 7;
         var area = MouseInput.WorkAreaAt(new Point(0, 0));
         var release = new Point(area.Left + area.Width / 2, area.Top + area.Height / 2);
         if ((release - MouseInput.Cursor).Length < 140 * MouseInput.ScaleAt(release))
             release.X = area.Left + area.Width / 4;
         var origin = release - new Vector(100, 50);
+        Hover(origin, release, area);
+        Click(origin, release);
+    }
+
+    private static void Flush() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+    private static void Send(int packet, Point at) =>
+        MouseInput.DispatchButtons((ushort)packet, at, Environment.TickCount64);
+    private static void Enter(SelectionIcon icon) => icon.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice,
+        Environment.TickCount) { RoutedEvent = Mouse.MouseEnterEvent });
+
+    private static void Click(Point origin, Point release)
+    {
+        var settings = new Settings { ClickQuery = true, YoudaoEnabled = false };
+        var panel = new QueryWindow(() => settings, () => { }, _ => { }) { Opacity = 0 };
+        try
+        {
+            int down = SystemParameters.SwapButtons ? 4 : 1, up = down * 2;
+            int queries = 0, reads = 0;
+            TaskCompletionSource<string?>? verification = null;
+            using var monitor = new SelectionMonitor(text => { queries++; panel.Open(text); }, () => settings)
+            {
+                WindowAt = _ => 7, Foreground = () => 7, Cursor = () => release,
+                Read = (_, _, delay, _) =>
+                {
+                    reads++;
+                    if (delay == 0 && verification != null) return verification.Task;
+                    return Task.FromResult<string?>("sample");
+                }
+            };
+            monitor.ExternalPressed += panel.DismissPassive;
+            var foreground = MouseInput.Foreground;
+            Point ClickIcon(bool rawFirst)
+            {
+                reads = queries = 0;
+                Send(down, origin);
+                Send(up, release);
+                Flush();
+                var icon = Application.Current.Windows.OfType<SelectionIcon>().Single();
+                Enter(icon);
+                Check(icon.IsVisible && !icon.IsActive && !panel.IsVisible && reads == 1 && queries == 0);
+
+                // WPF can deliver the press before the queued WM_INPUT callback runs.
+                var point = icon.PointToScreen(new Point(11, 11));
+                Send(down, point);
+                if (rawFirst) Flush();
+                icon.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+                    { RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent });
+                Send(up, point);
+                Flush();
+                Check(reads == 2 && !icon.IsVisible && MouseInput.Foreground == foreground);
+                return point;
+            }
+
+            foreach (bool rawFirst in new[] { false, true })
+            {
+                var point = ClickIcon(rawFirst);
+                Check(queries == 1);
+                Check(panel.IsVisible && !panel.IsActive && panel.Surface.Query == "sample");
+
+                // The very next press is outside, even at the former icon position.
+                Send(down, point);
+                Send(up, point);
+                Flush();
+                Check(!panel.IsVisible && reads == 2);
+            }
+
+            // A new press during verification must still retire the pending query.
+            verification = new TaskCompletionSource<string?>();
+            var outside = ClickIcon(rawFirst: false);
+            Send(down, outside);
+            Send(up, outside);
+            Flush();
+            verification.SetResult("sample");
+            Flush();
+            Check(queries == 0 && !panel.IsVisible);
+        }
+        finally { panel.Exiting = true; panel.Close(); }
+        Console.WriteLine("Click-only selection and subsequent outside dismissal passed");
+    }
+
+    private static void Hover(Point origin, Point release, Rect area)
+    {
+        nint window = 7;
         var cursor = release;
         var before = MouseInput.Foreground;
         var reads = new List<(Point Anchor, int Delay)>();
@@ -184,11 +268,6 @@ internal static class SelectionReaderChecks
             }
         };
         int down = SystemParameters.SwapButtons ? 4 : 1, up = down * 2;
-        static void Flush() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
-        static void Send(int packet, Point at) =>
-            MouseInput.DispatchButtons((ushort)packet, at, Environment.TickCount64);
-        static void Enter(SelectionIcon icon) => icon.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice,
-            Environment.TickCount) { RoutedEvent = Mouse.MouseEnterEvent });
 
         Send(down, origin);
         Send(0x0400, release);

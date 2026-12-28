@@ -63,8 +63,13 @@ public sealed class SelectionMonitor : IDisposable
         _press = null;
         var previous = _previousClick;
         _previousClick = null;
-        // Let the nonactivating icon receive its click before retiring this request.
-        if (button == MouseInput.Button.Down && _candidate?.Frame.Contains(point) == true) return;
+        // Route the press once. A WPF click handler could hide the icon before this
+        // queued raw input arrives, making the same press look like an outside click.
+        if (button == MouseInput.Button.Down && _icon?.IsAt(point) == true)
+        {
+            _ = ActivateAsync();
+            return;
+        }
         Dismiss();
         if (button != MouseInput.Button.Down) return;
         var window = WindowAt(point);
@@ -100,7 +105,10 @@ public sealed class SelectionMonitor : IDisposable
         if (frame.Contains(cursor)) frame = SelectionRules.Place(area, cursor, scale);
         if (frame.IsEmpty) return;
         _candidate = new Candidate(press.Window, anchor, text, frame, scale, Environment.TickCount64);
-        _icon ??= new SelectionIcon(() => _ = ActivateAsync(), () => _getSettings?.Invoke().ClickQuery != true);
+        _icon ??= new SelectionIcon(() =>
+        {
+            if (_getSettings?.Invoke().ClickQuery != true) _ = ActivateAsync();
+        });
         _watch.Start();
         _icon.ShowAt(frame);
     }

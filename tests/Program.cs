@@ -47,7 +47,7 @@ internal static class Program
         bool live = Array.IndexOf(args, "--online") >= 0;
         if (live || Array.IndexOf(args, "--window") >= 0)
         {
-            SelectionReaderChecks.Hover();
+            SelectionReaderChecks.Icons();
             WindowChecks.Run(live);
             ExpansionChecks.Run();
         }

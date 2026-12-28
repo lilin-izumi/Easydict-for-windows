@@ -25,7 +25,7 @@
 | View/Query/Text/QueryMenuTextView.swift、QueryEditor.swift、ResultTextLabel.swift、Feature/Markdown/TranslationResultLabel.swift | UI/Controls.xaml、UI/QuerySurface.xaml、UI/Theme.cs | 原版默认字号 14 pt，额外行距 4 pt。Windows 沿用 Segoe UI 和微软雅黑 UI，输入、提示和译文默认字号 15 DIP、行高 22 DIP。提示按快捷键换行，输入首字时保持高度。WPF 纯文本框保留原始换行，未额外模拟 AppKit 的 0.2 pt 字距和相邻非空段落的段前距。 |
 | View/Query/Results/ResultContentView.swift、WordEntryView.swift、ResultHeaderView.swift | UI/ResultCard.xaml、UI/Theme.cs | 词头默认 24 DIP 半粗，音标 13 DIP，均随正文和行高同步缩放，服务名保持 13 DIP。英美音标可在同一行显示，宽度不足时按组换行。 |
 | View/Settings/Tabs/SelectionTab.swift、Feature/Selection/PopButtonController.swift、View/Window/PopButtonWindow.swift | Selection/SelectionMonitor.cs、Selection/SelectionIcon.cs、Selection/SelectionReader.cs | 支持「划词后自动查询」（默认开启）和「点击图标后才查询」（默认关闭，开启后悬停不触发）。「划词翻译」快捷键通过 Windows UI Automation 读取当前焦点选区，不模拟复制。按可见字符计数，空选区总是跳过，最小长度取 1–50。按本地语向推断排除简体中文或英语，纯数字等无中英文特征的内容归入英语。此筛选仅影响自动划词。 |
-| View/Window/PopButtonWindow.swift、Feature/Selection/EventMonitor.swift | Selection/MouseInput.cs、Selection/SelectionMonitor.cs、Selection/SelectionIcon.cs | 不抢焦点的 23 × 23 DIP 角标，右移 18、下移 12。拖选时滚动保留按下状态，松手后在原窗口内按松手位置重新定位。指针移入预定位置时让角标避开指针。显示后开始计时，悬停或点击时复核同一位置的选区，文本一致才查询。 |
+| View/Window/PopButtonWindow.swift、Feature/Selection/EventMonitor.swift | Selection/MouseInput.cs、Selection/SelectionMonitor.cs、Selection/SelectionIcon.cs | 不抢焦点的 23 × 23 DIP 角标，右移 18、下移 12。拖选时滚动保留按下状态，松手后在原窗口内按松手位置重新定位。指针移入预定位置时让角标避开指针。显示后开始计时，悬停或点击时复核同一位置的选区，文本一致才查询。Windows 在处理原始鼠标按下消息时用 `WindowFromPoint` 判断是否点中角标，避免同一次点击又被当成外部点击收起浮窗。 |
 | Feature/Selection/SelectionWorkflow.swift、AutoSelection.swift、EventMonitor.swift | Selection/SelectionReader.cs | 自动划词只读 Windows UI Automation 公开选区，不模拟复制、不读剪贴板或整篇文档。命中控件无选区时继续检查上层文本容器，最后检查同窗口内覆盖该位置的焦点控件。拖选松手约 40、100、200 毫秒尝试读取，连击首次等待 150 毫秒。成功即止，共用 1.5 秒时限。换窗、新操作、密码框和超长选区会中止读取。 |
 | Utility/Extensions/String/String+Convenience.swift、Feature/Selection/EventMonitor.swift | Selection/SelectionReader.cs | 同一次 GetSelection 返回的多个范围按文档顺序合并。相邻范围直接接合，分离的范围用换行隔开，跳过未选内容，拒绝重叠范围。合计上限为 16,384 个 UTF-16 单元。沿用上游的 U+FFFC 对象占位符清理，保留内部换行和零宽连接符。 |
 | Query/Language/TranslationLanguage.swift | UI/QuerySurface.xaml.cs | 仅实现中英双向，按字符比例推断，混合文本可手动纠正。 |
@@ -106,7 +106,7 @@ Release-Note: 修复了窄窗口下音标与英美发音标记分行显示的问
 | --- | --- |
 | `--render` | 用固定样例渲染深浅色、窄窗口、多服务卡片、托盘和语向菜单、五个设置页到 artifacts/ |
 | `--release 目录` | 离线核对四个附件、下载链接、便携版目录和安装器内嵌更新包，通过本地源模拟从旧版本检查与下载。不执行安装器。 |
-| `--window` | 用模拟鼠标报文和固定文本检查滚动划词、角标不激活、悬停复核和失焦取消。在真实 WPF 窗口逐帧检查展开、流式追加、长文滚动、折叠和中断重开，验证焦点及设置页 |
+| `--window` | 用模拟鼠标报文和固定文本检查滚动划词、角标不激活、悬停复核、点击角标打开浮窗、再次点击外部收起和失焦取消。在真实 WPF 窗口逐帧检查展开、流式追加、长文滚动、折叠和中断重开，验证焦点及设置页 |
 | `--input` | 短暂获取焦点，验证托盘菜单外部点击、重复打开、失焦、热键注册、重新绑定、输入、Enter 呈现及 Esc 收起 |
 | `--background` | 验证后台启动与关闭。临时创建托盘图标并注册系统事件 |
 | `--ocr` | 用内存中绘制的中英文样图测试本机已安装的 Windows OCR 引擎，不访问真实桌面 |

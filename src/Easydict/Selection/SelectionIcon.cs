@@ -41,7 +41,7 @@ internal sealed class SelectionIcon : Window
 {
     private readonly nint _handle;
 
-    internal SelectionIcon(Action activate, Func<bool>? allowHover = null)
+    internal SelectionIcon(Action onHover)
     {
         const int size = SelectionRules.Size;
         Width = Height = size;
@@ -60,13 +60,14 @@ internal sealed class SelectionIcon : Window
             Clip = new RectangleGeometry(new Rect(0, 0, size, size), 5, 5)
         };
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
-        MouseEnter += (_, _) => { if (allowHover?.Invoke() ?? true) activate(); };
-        PreviewMouseLeftButtonDown += (_, _) => activate();
+        MouseEnter += (_, _) => onHover();
 
         _handle = new WindowInteropHelper(this).EnsureHandle();
         const int exStyle = -20, noActivate = 0x08000000, toolWindow = 0x80;
         SetWindowLongW(_handle, exStyle, GetWindowLongW(_handle, exStyle) | noActivate | toolWindow);
     }
+
+    internal bool IsAt(Point point) => IsVisible && MouseInput.WindowAt(point) == _handle;
 
     internal void ShowAt(Rect frame)
     {
