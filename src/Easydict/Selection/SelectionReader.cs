@@ -13,13 +13,16 @@ namespace Easydict.Selection;
 
 internal enum SelectionStatus
 {
-    NoPattern, Found, Empty, Unavailable, Busy, Timeout, Protected, OutsideWindow, TooLong, InvalidRanges
+    NoPattern, Found, Empty, Unavailable, Busy, Timeout, Protected, OutsideWindow, TooLong, InvalidRanges,
+    ShortDrag, Filtered, Moved, Changed, CopyBlocked, ClipboardBusy, ClipboardUnsupported, CopyFailed, ClipboardChanged,
+    RestoreFailed
 }
 
-internal readonly struct SelectionRead(SelectionStatus status, string? text = null)
+internal readonly struct SelectionRead(SelectionStatus status, string? text = null, bool copied = false)
 {
     internal SelectionStatus Status { get; } = status;
     internal string? Text { get; } = text;
+    internal bool Copied { get; } = copied;
     internal bool CanContinue => Status is SelectionStatus.NoPattern or SelectionStatus.Empty or SelectionStatus.Unavailable;
 }
 
@@ -27,7 +30,7 @@ internal readonly struct SelectionRead(SelectionStatus status, string? text = nu
 // hit control or its text container. Never request document text.
 internal static class SelectionReader
 {
-    private const int MaxLength = 16384;
+    internal const int MaxLength = 16384;
     private const int MaxDepth = 24;
     private const int TimeoutMs = 1500;
 
@@ -35,37 +38,65 @@ internal static class SelectionReader
     // number of outstanding calls and keep all UI Automation access off the STA.
     private static readonly SemaphoreSlim Slots = new(2);
 
-    internal static Task<string?> ReadAsync(nint source, Point anchor, int initialDelay, Func<bool> isCurrent) =>
-        ReadWhenReadyAsync(initialDelay, isCurrent, active => ReadAt(source, anchor, active));
-
-    internal static Task<string?> ReadFocusedAsync(nint source, Func<bool> isCurrent) =>
-        ReadWhenReadyAsync(0, isCurrent, active => ReadFocused(source, active));
+    internal static Task<SelectionRead> ReadAsync(SelectionRequest request, Func<bool> isCurrent) =>
+        ReadWhenReadyAsync(request.Gesture, isCurrent, active => ReadAt(request, active),
+            () => new SelectionSignal(request.Window));
 
     internal delegate SelectionRead ReadSelection(Func<bool> active);
 
-    internal static async Task<string?> ReadWhenReadyAsync(int initialDelay, Func<bool> isCurrent, ReadSelection read)
+    internal static async Task<SelectionRead> ReadWhenReadyAsync(SelectionGesture gesture, Func<bool> isCurrent,
+        ReadSelection read, Func<SelectionSignal>? subscribe = null)
     {
         long started = Environment.TickCount64;
         long Elapsed() => Environment.TickCount64 - started;
         bool Active() => Elapsed() < TimeoutMs && isCurrent();
 
-        // Absolute offsets from mouse-up, including time spent in earlier UIA calls.
-        // Hover is a single immediate verification of the already displayed selection.
-        int[] offsets = initialDelay == 0 ? [0] : [initialDelay, initialDelay + 60, initialDelay + 160];
-        foreach (int offset in offsets)
+        int initial = gesture switch
         {
-            long delay = offset - Elapsed();
-            if (delay > 0) await Task.Delay((int)delay);
-            if (!Active()) break;
-            var result = await ReadOnceAsync(read, Active, TimeSpan.FromMilliseconds(Math.Max(0, TimeoutMs - Elapsed())));
-
-            // No text, coordinates, window names, exception messages or settings in diagnostics.
-            Debug.WriteLine($"Selection read: {result.Status} after {Elapsed()} ms");
-            if (!Active()) break;
-            if (result.Status == SelectionStatus.Found) return result.Text;
-            if (!result.CanContinue && result.Status != SelectionStatus.Busy) break;
+            SelectionGesture.Repeated => 150,
+            SelectionGesture.Drag or SelectionGesture.Shift => 40,
+            _ => 0
+        };
+        int[] offsets = gesture switch
+        {
+            SelectionGesture.Verify => [0, 45, 120],
+            SelectionGesture.Shortcut => [0, 60, 180, 360],
+            _ => [initial, initial + 60, initial + 160, initial + 400]
+        };
+        var result = new SelectionRead(SelectionStatus.Unavailable);
+        SelectionSignal? signal = null;
+        bool missingOnly = true;
+        try
+        {
+            for (int i = 0; i < offsets.Length; i++)
+            {
+                // At most one early event read. A caret event must not consume the
+                // scheduled retry that will see the actual selection.
+                int delay = (int)Math.Max(0, offsets[i] - Elapsed());
+                bool early = false;
+                if (delay > 0)
+                {
+                    if (signal != null) early = await signal.WaitAsync(delay);
+                    else await Task.Delay(delay);
+                }
+                if (!Active()) break;
+                result = await ReadOnceAsync(read, Active, TimeSpan.FromMilliseconds(Math.Max(0, TimeoutMs - Elapsed())));
+                Debug.WriteLine($"Selection read: {result.Status} after {Elapsed()} ms");
+                if (!Active()) break;
+                if (!result.CanContinue && result.Status != SelectionStatus.Busy) return result;
+                missingOnly &= result.Status == SelectionStatus.NoPattern;
+                if (i == 0 && gesture != SelectionGesture.Verify && result.Status != SelectionStatus.Busy)
+                    signal = subscribe?.Invoke();
+                if (early) i--;
+            }
+            if (!isCurrent()) return new(SelectionStatus.OutsideWindow);
+            if (Elapsed() >= TimeoutMs) return new(SelectionStatus.Timeout);
+            // A transient disappearance after an empty or invalid provider is
+            // insufficient evidence to send a copy command.
+            return !missingOnly && result.Status == SelectionStatus.NoPattern
+                ? new(SelectionStatus.Unavailable) : result;
         }
-        return null;
+        finally { signal?.Dispose(); }
     }
 
     private static async Task<SelectionRead> ReadOnceAsync(ReadSelection read, Func<bool> active, TimeSpan remaining)
@@ -93,41 +124,49 @@ internal static class SelectionReader
         error is UnauthorizedAccessException or Win32Exception { NativeErrorCode: 5 }
             or COMException { HResult: unchecked((int)0x80070005) };
 
-    private static SelectionRead ReadAt(nint source, Point anchor, Func<bool> active)
+    private static SelectionRead ReadAt(SelectionRequest request, Func<bool> active)
     {
-        if (MouseInput.ExternalWindowAt(anchor) != source) return new(SelectionStatus.OutsideWindow);
-        var focus = AutomationElement.FocusedElement;
-        if (focus?.Current.IsPassword == true) return new(SelectionStatus.Protected);
-        var hit = ReadAncestors(AutomationElement.FromPoint(anchor), source, active);
-        if (!hit.CanContinue) return hit;
-
-        // Only accept a focused view covering the hit point in the same native window.
-        if (focus != null && active() && focus.Current.ProcessId != Environment.ProcessId &&
-            focus.Current.BoundingRectangle.Contains(anchor) && BelongsTo(focus, source, active))
-        {
-            var result = ReadElement(focus, active);
-            if (result.Status != SelectionStatus.NoPattern) return result;
-        }
-        return hit;
-    }
-
-    private static SelectionRead ReadFocused(nint source, Func<bool> active)
-    {
+        nint source = request.Window;
         if (source == 0 || !active()) return new(SelectionStatus.OutsideWindow);
         var focus = AutomationElement.FocusedElement;
         if (focus?.Current.IsPassword == true) return new(SelectionStatus.Protected);
-        if (focus != null && focus.Current.ProcessId != Environment.ProcessId && BelongsTo(focus, source, active))
+        var result = new SelectionRead(SelectionStatus.NoPattern);
+        if (request.Gesture == SelectionGesture.Shortcut)
         {
-            var result = ReadAncestors(focus, source, active);
+            if (focus != null && BelongsTo(focus, source, active))
+                result = ReadAncestors(focus, source, active);
             if (!result.CanContinue) return result;
+            var cursor = MouseInput.Cursor;
+            if (double.IsFinite(cursor.X) && MouseInput.ExternalWindowAt(cursor) == source)
+                result = Merge(result, ReadAncestors(AutomationElement.FromPoint(cursor), source, active));
+            return result;
         }
-        var cursor = MouseInput.Cursor;
-        if (double.IsFinite(cursor.X) && MouseInput.ExternalWindowAt(cursor) == source)
-            return ReadAt(source, cursor, active);
-        return new(SelectionStatus.Empty);
+
+        if (MouseInput.ExternalWindowAt(request.Anchor) != source) return new(SelectionStatus.OutsideWindow);
+        result = Probe(request.Anchor);
+        if (result.CanContinue && active() && request.Release != request.Anchor &&
+            MouseInput.ExternalWindowAt(request.Release) == source)
+            result = Merge(result, Probe(request.Release));
+        if (result.CanContinue && active() && focus != null && BelongsTo(focus, source, active))
+            result = Merge(result, ReadAncestors(focus, source, active, request, requireCoverage: true));
+        return result;
+
+        SelectionRead Probe(Point point)
+        {
+            try { return ReadAncestors(AutomationElement.FromPoint(point), source, active, request); }
+            catch (Exception error) when (!AccessDenied(error) &&
+                error is ElementNotAvailableException or InvalidOperationException or NotSupportedException or COMException)
+            {
+                return new(SelectionStatus.Unavailable);
+            }
+        }
     }
 
-    private static SelectionRead ReadAncestors(AutomationElement? element, nint source, Func<bool> active)
+    private static SelectionRead Merge(SelectionRead previous, SelectionRead next) =>
+        next.Status == SelectionStatus.NoPattern ? previous : next;
+
+    private static SelectionRead ReadAncestors(AutomationElement? element, nint source, Func<bool> active,
+        SelectionRequest? pointer = null, bool requireCoverage = false)
     {
         var last = new SelectionRead(SelectionStatus.NoPattern);
         for (int level = 0; element != null && level < MaxDepth; level++)
@@ -140,9 +179,12 @@ internal static class SelectionReader
 
             // A leaf can expose TextPattern but have only a caret while its
             // document owns a selection spanning several paragraphs.
-            var result = ReadElement(element, active);
-            if (!result.CanContinue) return result;
-            if (result.Status != SelectionStatus.NoPattern) last = result;
+            if (!requireCoverage || pointer is not { } hit || hit.Touches(info.BoundingRectangle))
+            {
+                var result = ReadElement(element, active, pointer);
+                if (!result.CanContinue) return result;
+                last = Merge(last, result);
+            }
             if (handle == source) break;
             element = TreeWalker.RawViewWalker.GetParent(element);
         }
@@ -150,7 +192,7 @@ internal static class SelectionReader
         return last;
     }
 
-    private static bool BelongsTo(AutomationElement? element, nint source, Func<bool> active)
+    internal static bool BelongsTo(AutomationElement? element, nint source, Func<bool> active)
     {
         for (int level = 0; element != null && level < MaxDepth && active(); level++)
         {
@@ -161,19 +203,46 @@ internal static class SelectionReader
         return false;
     }
 
-    private static SelectionRead ReadElement(AutomationElement element, Func<bool> active)
+    private static SelectionRead ReadElement(AutomationElement element, Func<bool> active, SelectionRequest? pointer)
     {
         try
         {
             if (!element.TryGetCurrentPattern(TextPattern.Pattern, out var pattern))
                 return new(SelectionStatus.NoPattern);
-            return ReadRanges(((TextPattern)pattern).GetSelection(), active);
+            var ranges = ((TextPattern)pattern).GetSelection();
+            var result = ReadRanges(ranges, active);
+            if (result.Status == SelectionStatus.Found && pointer is { } hit && active() &&
+                !MatchesGesture(ranges, hit)) return new(SelectionStatus.Empty);
+            return result;
         }
         catch (Exception error) when (!AccessDenied(error) &&
             error is ElementNotAvailableException or InvalidOperationException or NotSupportedException or COMException)
         {
             return new(SelectionStatus.Unavailable);
         }
+    }
+
+    private static bool MatchesGesture(TextPatternRange[] ranges, SelectionRequest hit)
+    {
+        // Some providers expose only text, or return no rectangles for off-screen ranges.
+        // Reject an unrelated selection only when the provider has usable geometry.
+        if (ranges.Length > 16) return true;
+        bool measured = false;
+        try
+        {
+            foreach (var range in ranges)
+                foreach (var rect in range.GetBoundingRectangles())
+                {
+                    if (rect.IsEmpty || rect.Width <= 0 || rect.Height <= 0) continue;
+                    if (hit.Touches(rect)) return true;
+                    measured = true;
+                }
+        }
+        catch (Exception e) when (e is NotSupportedException or COMException { HResult: unchecked((int)0x80004001) })
+        {
+            return true;
+        }
+        return !measured;
     }
 
     // Only combine ranges from one GetSelection call. Never extend a range
@@ -220,7 +289,7 @@ internal static class SelectionReader
     }
 
     // Match EventMonitor.handleSelectedText and String.removeInvisibleChar.
-    private static SelectionRead Clean(string? text)
+    internal static SelectionRead Clean(string? text)
     {
         if (string.IsNullOrEmpty(text)) return new(SelectionStatus.Empty);
         if (text.Length > MaxLength) return new(SelectionStatus.TooLong);

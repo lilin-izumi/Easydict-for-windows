@@ -64,13 +64,16 @@ In either edition, select 检查更新 in the tray menu or 立即检查 under Se
 | --- | --- |
 | Translate typed text | Press `Alt + A` to open the window. Enter text and press `Enter` to translate or `Shift + Enter` for a new line. |
 | Look up a selection | Select text and hover over the lookup icon. |
+| Look up a selection by shortcut | Select text and press `Alt + D`. |
 | Translate a screenshot | Press `Alt + S` and select a screen region. |
 | Silent OCR | Press `Alt + Shift + S` and select a region to copy the recognized text to the clipboard. |
 | Translate from the clipboard | Right-click the tray icon and select 剪贴板翻译. |
 
+If an app lets you copy text but selection lookup does not work, open 设置 → 划词 → 高级 → 强制取词 and choose 仅快捷键. Select text and press `Alt + D` to try it. To enable copying for mouse selections too, choose 快捷键和指定应用 and use 添加… to select the application's `.exe` file. You can also enter executable names separated by commas. The list applies only to mouse selections. The shortcut remains available in other apps.
+
 Press `Esc` or right-click to cancel a capture. To review recognized text before translation, disable OCR 后自动查询 under Settings → Screenshot (设置 → 截图). Press `Enter` to translate the edited text.
 
-Change the input shortcut under Settings → Translation (设置 → 翻译) and the capture shortcuts under Settings → Screenshot (设置 → 截图). Press Backspace to clear a binding.
+Change the input shortcut under Settings → Translation (设置 → 翻译) and the capture shortcuts under Settings → Screenshot (设置 → 截图). Press Backspace to clear a binding. Settings save automatically and reopen on the last tab you used.
 
 <p align="center">
   <img src="./docs/images/settings.png" width="880" alt="Screenshot shortcuts, OCR preferences and the tray menu">
@@ -100,13 +103,15 @@ Click the pin in the top-left corner to keep the window open. Drag the top edge 
 | Youdao Dictionary | Online dictionary and machine translation | Not required |
 | DeepSeek | Large language model translation | Required |
 
-Manage translation services and the DeepSeek model under Settings → Services (设置 → 服务). Clear the API key to disable DeepSeek. DeepSeek charges for API usage.
+Manage translation services and the DeepSeek model under Settings → Services (设置 → 服务). Edits to the API key and model names save when you press Enter, leave the field, or close the window. In 获取模型列表, select 确定 to apply your model choices. DeepSeek charges for API usage. Use the service switch to turn it off.
 
 ## Privacy and data security
 
 - By default, both packaged editions check GitHub for stable releases once a day. Turn off 自动检查应用更新 under Settings → General to disable these checks. Update requests exclude query text, selections, screenshots, settings, and API keys. Downloads require your confirmation.
 - Windows OCR recognizes text locally. The app processes screenshots in memory and never saves or uploads them. Silent OCR does not contact translation services.
 - The app reads selections and detects languages locally. Manual and automatic queries send text to the enabled translation services. Swapping languages or retrying sends the text again.
+- Forced selection (强制取词) is off by default. When enabled, it can use the application's Copy command or `Ctrl + C` if the control provides no selection interface. Mouse selection may copy both before showing the icon and when verifying the selection on hover or click. Avoid using this mode in terminals where `Ctrl + C` can interrupt a command.
+- Forced selection requires an empty clipboard or supported plain text. Easydict tries to restore the previous clipboard contents after copying. If it detects a write from another app, it keeps the new contents. Clipboard history and sync services may retain the temporary text.
 - Translation on paste, automatic copying of the first translation, and automatic copying of OCR text are off by default. Translation on paste submits the entire contents of the editor.
 - The app keeps no query history. Windows DPAPI encrypts the API key for the current user. Settings are stored in `%LOCALAPPDATA%\Easydict-for-windows\settings.json`.
 

@@ -73,7 +73,7 @@ internal sealed partial class TrayMenu : Window
 
     private void OnButton(MouseInput.Button button, Point point, long _)
     {
-        if (!IsVisible || button is not (MouseInput.Button.Down or MouseInput.Button.OtherDown) ||
+        if (!IsVisible || button is not (MouseInput.Button.Down or MouseInput.Button.ShiftDown or MouseInput.Button.OtherDown) ||
             !double.IsFinite(point.X)) return;
         var local = Card.PointFromScreen(point);
         if (local.X < 0 || local.Y < 0 || local.X >= Card.ActualWidth || local.Y >= Card.ActualHeight)

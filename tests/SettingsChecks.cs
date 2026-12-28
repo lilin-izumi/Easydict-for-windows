@@ -15,11 +15,12 @@ public static class SettingsChecks
         try
         {
             var defaults = Settings.LoadFrom(path);
-            if (defaults != new Settings() || File.Exists(path) || !defaults.AutoCheckUpdates)
+            if (defaults != new Settings() || File.Exists(path) || !defaults.AutoCheckUpdates || defaults.SelectedTab != "general")
                 throw new InvalidOperationException("Missing file did not return clean defaults.");
             if (defaults.MinSelectionLength != 1 || defaults.ExcludeChinese || defaults.ExcludeEnglish ||
                 defaults.FontSizeIndex != 0 || defaults.AutoCopyFirst || defaults.AutoQueryPastedText ||
-                !defaults.AutoQuerySelectedText || defaults.ClickQuery ||
+                !defaults.AutoQuerySelectedText || defaults.ClickQuery || defaults.CopyMode != SelectionCopyMode.Off ||
+                defaults.AutoCopyApps != "" ||
                 defaults.ReplaceNewlineWithSpace || !defaults.RemoveCodeComments || !defaults.AutoSplitWords)
                 throw new InvalidOperationException("Default query or selection preferences differ from Easydict.");
 
@@ -68,7 +69,8 @@ public static class SettingsChecks
                 SelectHotkey = "Alt+Q", PasteboardHotkey = "Alt+V",
                 ScreenshotHotkey = "F4", OcrHotkey = "Alt+F5", AutoQueryOcrText = false, AutoCopyOcrText = true,
                 SelectionEnabled = false, AutoQuerySelectedText = false, ClickQuery = true,
-                Theme = "Dark", PanelWidth = 512.5,
+                CopyMode = SelectionCopyMode.Automatic, AutoCopyApps = "Example.exe",
+                Theme = "Dark", PanelWidth = 512.5, SelectedTab = "selection",
                 MinSelectionLength = 17, ExcludeChinese = true, ExcludeEnglish = true,
                 FontSizeIndex = 3, AutoCopyFirst = true, AutoQueryPastedText = true,
                 ReplaceNewlineWithSpace = true, RemoveCodeComments = false, AutoSplitWords = false,
@@ -109,6 +111,9 @@ public static class SettingsChecks
             File.WriteAllText(path, """{"MinSelectionLength":999}""");
             if (Settings.LoadFrom(path).MinSelectionLength != 50)
                 throw new InvalidOperationException("Excessive selection length was not clamped.");
+            File.WriteAllText(path, """{"CopyMode":99,"AutoCopyApps":"Example.exe"}""");
+            if (Settings.LoadFrom(path).CopyMode != SelectionCopyMode.Off)
+                throw new InvalidOperationException("Unknown copy mode must fail closed.");
         }
         finally
         {

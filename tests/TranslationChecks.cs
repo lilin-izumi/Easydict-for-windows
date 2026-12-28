@@ -62,6 +62,13 @@ public static class TranslationChecks
             Translator.DeepSeekAsync("Hi", "en", "zh-CN", "", "", _ => { }, default).GetAwaiter().GetResult());
         Throws<InvalidOperationException>(() =>
             Translator.ValidateDeepSeekAsync("", "deepseek-flash", default).GetAwaiter().GetResult());
+        // The embedded space also prevents network access if the model check regresses.
+        try
+        {
+            Translator.ValidateDeepSeekAsync("invalid key", "", default).GetAwaiter().GetResult();
+            throw new Exception("Empty model unexpectedly validated");
+        }
+        catch (InvalidOperationException error) { Check(error.Message == "请先选择 DeepSeek 模型"); }
         Throws<InvalidOperationException>(() =>
             Translator.FetchDeepSeekModelsAsync("", default).GetAwaiter().GetResult());
         Check(Translator.ParseOpenAIModels("""{"data":[{"id":"deepseek-chat"},{"id":"deepseek-reasoner"},{"id":"DEEPSEEK-CHAT"}]}""")

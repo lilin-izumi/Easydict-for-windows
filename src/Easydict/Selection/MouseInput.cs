@@ -10,7 +10,7 @@ namespace Easydict.Selection;
 /// <summary>Receive mouse button notifications without intercepting or delaying other applications' input.</summary>
 internal sealed class MouseInput : IDisposable
 {
-    internal enum Button { Down, Up, Wheel, OtherDown, Dismiss }
+    internal enum Button { Down, ShiftDown, Up, Wheel, OtherDown, Dismiss }
 
     // Windows allows only one raw mouse target per process. Both subscribers
     // live on the application dispatcher, and the last one releases the HWND.
@@ -54,11 +54,11 @@ internal sealed class MouseInput : IDisposable
         if (GetRawInputData(lParam, RidInput, out var data, ref size, HeaderSize) == uint.MaxValue ||
             data.Header.Type != 0 || data.Buttons == 0) return 0;
         // Avoid changing window visibility reentrantly in the raw input handler.
-        DispatchButtons(data.Buttons, Cursor, Environment.TickCount64);
+        DispatchButtons(data.Buttons, Cursor, Environment.TickCount64, KeyDown(0x10));
         return 0;
     }
 
-    internal static void DispatchButtons(ushort buttons, Point point, long time)
+    internal static void DispatchButtons(ushort buttons, Point point, long time, bool shift = false)
     {
         // Snapshot before queuing. A tray click must never reach a menu opened by
         // that same click, even if the dispatcher processes the notification later.
@@ -72,7 +72,7 @@ internal sealed class MouseInput : IDisposable
         var up = swapped ? 8 : 2;
         _sink.Dispatcher.InvokeAsync(() =>
         {
-            if ((buttons & down) != 0) notify(Button.Down, point, time);
+            if ((buttons & down) != 0) notify(shift ? Button.ShiftDown : Button.Down, point, time);
             // A single packet can include the last scroll tick and the release.
             if ((buttons & wheelMask) != 0) notify(Button.Wheel, point, time);
             if ((buttons & up) != 0) notify(Button.Up, point, time);
@@ -83,6 +83,7 @@ internal sealed class MouseInput : IDisposable
 
     internal static Point Cursor => GetCursorPos(out var p) ? new Point(p.X, p.Y) : new Point(double.NaN, double.NaN);
     internal static nint Foreground => GetForegroundWindow();
+    internal static bool KeyDown(int key) => GetAsyncKeyState(key) < 0;
     internal static uint DoubleClickTime => GetDoubleClickTime();
     internal static nint WindowAt(Point point) => WindowFromPoint(new PixelPoint(point));
 
@@ -162,9 +163,10 @@ internal sealed class MouseInput : IDisposable
     [DllImport("user32.dll")] private static extern uint GetDoubleClickTime();
     [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] private static extern nint GetAncestor(nint window, uint flags);
     [DllImport("user32.dll")] private static extern nint WindowFromPoint(PixelPoint point);
-    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out uint pid);
+    [DllImport("user32.dll")] internal static extern uint GetWindowThreadProcessId(nint window, out uint pid);
     [DllImport("user32.dll")] private static extern nint MonitorFromPoint(PixelPoint point, uint flags);
     [DllImport("user32.dll")] private static extern bool GetMonitorInfo(nint monitor, ref MonitorInfo info);
     [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(nint monitor, int type, out uint x, out uint y);

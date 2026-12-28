@@ -47,16 +47,17 @@ internal sealed class GlobalHotkeys : IDisposable
 
     // Acquire new combinations before retiring old ones. Reuse registrations when
     // swapping shortcuts. At startup keep the available actions if one key is busy.
-    internal void Register(Settings settings, Action<string>? warn = null)
+    internal void Register(Settings settings, Action<string>? warn = null, Settings? previous = null)
     {
         var next = new List<Binding>();
+        var assigned = new HashSet<string>();
         try
         {
-            Add(settings.Hotkey, Shortcut.Input);
-            Add(settings.SelectHotkey, Shortcut.Select);
-            Add(settings.PasteboardHotkey, Shortcut.Pasteboard);
-            Add(settings.ScreenshotHotkey, Shortcut.Screenshot);
-            Add(settings.OcrHotkey, Shortcut.SilentOcr);
+            Add(settings.Hotkey, Shortcut.Input, previous?.Hotkey);
+            Add(settings.SelectHotkey, Shortcut.Select, previous?.SelectHotkey);
+            Add(settings.PasteboardHotkey, Shortcut.Pasteboard, previous?.PasteboardHotkey);
+            Add(settings.ScreenshotHotkey, Shortcut.Screenshot, previous?.ScreenshotHotkey);
+            Add(settings.OcrHotkey, Shortcut.SilentOcr, previous?.OcrHotkey);
         }
         catch
         {
@@ -66,12 +67,14 @@ internal sealed class GlobalHotkeys : IDisposable
         ReleaseUnused(_active, next);
         _active = next;
 
-        void Add(string key, Shortcut command)
+        void Add(string key, Shortcut command, string? oldKey)
         {
             if (key.Length == 0) return;
             try
             {
-                if (next.Any(b => b.Key == key)) throw new InvalidOperationException($"快捷键 {key} 重复，请更换快捷键");
+                if (!assigned.Add(key)) throw new InvalidOperationException($"快捷键 {key} 重复，请更换快捷键");
+                // An unavailable shortcut from startup must not block a different binding.
+                if (key == oldKey && !_active.Any(b => b.Command == command)) return;
                 var existing = _active.FirstOrDefault(b => b.Key == key);
                 if (existing != null) { next.Add(existing with { Command = command }); return; }
                 var (mods, vk) = Parse(key);

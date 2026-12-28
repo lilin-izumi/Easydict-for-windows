@@ -106,8 +106,8 @@ internal static class SelectionReaderChecks
     {
         int calls = 0;
         bool current = true;
-        Task<string?> Read(SelectionReader.ReadSelection read, int delay = 40) =>
-            SelectionReader.ReadWhenReadyAsync(delay, () => current, read);
+        async Task<string?> Read(SelectionReader.ReadSelection read, SelectionGesture gesture = SelectionGesture.Drag) =>
+            (await SelectionReader.ReadWhenReadyAsync(gesture, () => current, read)).Text;
 
         var text = await Read(_ => ++calls switch
         {
@@ -117,7 +117,7 @@ internal static class SelectionReaderChecks
         });
         Check(text == "ready" && calls == 3);
         calls = 0;
-        Check(await Read(_ => { calls++; return new(SelectionStatus.Empty); }) == null && calls == 3);
+        Check(await Read(_ => { calls++; return new(SelectionStatus.Empty); }) == null && calls == 4);
         foreach (var status in new[] { SelectionStatus.Protected, SelectionStatus.OutsideWindow,
                      SelectionStatus.InvalidRanges, SelectionStatus.TooLong, SelectionStatus.Timeout })
         {
@@ -125,7 +125,17 @@ internal static class SelectionReaderChecks
             Check(await Read(_ => { calls++; return new(status); }) == null && calls == 1);
         }
         calls = 0;
-        Check(await Read(_ => { calls++; return new(SelectionStatus.Empty); }, 0) == null && calls == 1);
+        Check(await Read(_ => { calls++; return new(SelectionStatus.Empty); }, SelectionGesture.Verify) == null && calls == 3);
+        calls = 0;
+        Check(await Read(_ => ++calls == 1 ? new(SelectionStatus.Unavailable) : new(SelectionStatus.Found, "ready"),
+            SelectionGesture.Verify) == "ready" && calls == 2);
+        calls = 0;
+        Check(await Read(_ => ++calls < 4 ? new(SelectionStatus.NoPattern) : new(SelectionStatus.Found, "late")) == "late");
+        calls = 0;
+        var vanished = await SelectionReader.ReadWhenReadyAsync(SelectionGesture.Shortcut, () => true,
+            _ => ++calls == 1 ? new(SelectionStatus.Empty) : new(SelectionStatus.NoPattern));
+        Check(vanished.Status == SelectionStatus.Unavailable);
+        calls = 0;
         calls = 0;
         Check(await Read(_ => { calls++; throw new UnauthorizedAccessException(); }) == null && calls == 1);
 
@@ -160,6 +170,7 @@ internal static class SelectionReaderChecks
     // window and cursor so the test never reads another application's selection.
     internal static void Icons()
     {
+        CheckSelectionSignal();
         var area = MouseInput.WorkAreaAt(new Point(0, 0));
         var release = new Point(area.Left + area.Width / 2, area.Top + area.Height / 2);
         if ((release - MouseInput.Cursor).Length < 140 * MouseInput.ScaleAt(release))
@@ -169,9 +180,32 @@ internal static class SelectionReaderChecks
         Click(origin, release);
     }
 
+    private static void CheckSelectionSignal()
+    {
+        using var host = new HwndSource(new HwndSourceParameters("Text event test", 260, 100)
+            { WindowStyle = 0, ExtendedWindowStyle = 0x08000080 });
+        var box = new TextBox { Text = "sample" };
+        host.RootVisual = box;
+        box.Measure(new Size(260, 100));
+        box.Arrange(new Rect(0, 0, 260, 100));
+        box.UpdateLayout();
+        using var signal = new SelectionSignal(host.Handle);
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
+        timer.Tick += (_, _) => box.Select(0, box.SelectionLength == 1 ? 3 : 1);
+        timer.Start();
+        var observed = signal.WaitAsync(2500);
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        _ = observed.ContinueWith(_ => dispatcher.InvokeAsync(() => frame.Continue = false), TaskScheduler.Default);
+        try { Dispatcher.PushFrame(frame); }
+        finally { timer.Stop(); }
+        Check(observed.GetAwaiter().GetResult());
+        Console.WriteLine("UI Automation selection change on a hidden text control passed");
+    }
+
     private static void Flush() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
-    private static void Send(int packet, Point at) =>
-        MouseInput.DispatchButtons((ushort)packet, at, Environment.TickCount64);
+    private static void Send(int packet, Point at, bool shift = false) =>
+        MouseInput.DispatchButtons((ushort)packet, at, Environment.TickCount64, shift);
     private static void Enter(SelectionIcon icon) => icon.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice,
         Environment.TickCount) { RoutedEvent = Mouse.MouseEnterEvent });
 
@@ -183,15 +217,15 @@ internal static class SelectionReaderChecks
         {
             int down = SystemParameters.SwapButtons ? 4 : 1, up = down * 2;
             int queries = 0, reads = 0;
-            TaskCompletionSource<string?>? verification = null;
+            TaskCompletionSource<SelectionRead>? verification = null;
             using var monitor = new SelectionMonitor(text => { queries++; panel.Open(text); }, () => settings)
             {
                 WindowAt = _ => 7, Foreground = () => 7, Cursor = () => release,
-                Read = (_, _, delay, _) =>
+                Read = (request, _, _) =>
                 {
                     reads++;
-                    if (delay == 0 && verification != null) return verification.Task;
-                    return Task.FromResult<string?>("sample");
+                    if (request.Gesture == SelectionGesture.Verify && verification != null) return verification.Task;
+                    return Task.FromResult(new SelectionRead(SelectionStatus.Found, "sample"));
                 }
             };
             monitor.ExternalPressed += panel.DismissPassive;
@@ -232,12 +266,12 @@ internal static class SelectionReaderChecks
             }
 
             // A new press during verification must still retire the pending query.
-            verification = new TaskCompletionSource<string?>();
+            verification = new TaskCompletionSource<SelectionRead>();
             var outside = ClickIcon(rawFirst: false);
             Send(down, outside);
             Send(up, outside);
             Flush();
-            verification.SetResult("sample");
+            verification.SetResult(new(SelectionStatus.Found, "sample"));
             Flush();
             Check(queries == 0 && !panel.IsVisible);
         }
@@ -250,10 +284,11 @@ internal static class SelectionReaderChecks
         nint window = 7;
         var cursor = release;
         var before = MouseInput.Foreground;
-        var reads = new List<(Point Anchor, int Delay)>();
+        var reads = new List<SelectionRequest>();
         int queries = 0;
         string sample = "first\r\nsecond";
-        TaskCompletionSource<string?>? pending = null;
+        bool copied = false;
+        TaskCompletionSource<SelectionRead>? pending = null;
         using var monitor = new SelectionMonitor(text =>
         {
             Check(text == "first\r\nsecond");
@@ -261,10 +296,10 @@ internal static class SelectionReaderChecks
         })
         {
             WindowAt = _ => window, Foreground = () => window, Cursor = () => cursor,
-            Read = (_, anchor, delay, _) =>
+            Read = (request, _, _) =>
             {
-                reads.Add((anchor, delay));
-                return pending?.Task ?? Task.FromResult<string?>(sample);
+                reads.Add(request);
+                return pending?.Task ?? Task.FromResult(new SelectionRead(SelectionStatus.Found, sample, copied));
             }
         };
         int down = SystemParameters.SwapButtons ? 4 : 1, up = down * 2;
@@ -275,10 +310,16 @@ internal static class SelectionReaderChecks
         Flush();
         var icon = Application.Current.Windows.OfType<SelectionIcon>().Single();
         Check(icon.IsVisible && !icon.IsActive && MouseInput.Foreground == before && queries == 0);
-        Check(reads.Count == 1 && reads[0] == (release, 40));
+        Check(reads.Count == 1 && reads[0].Anchor == release && reads[0].Gesture == SelectionGesture.Drag);
         Enter(icon);
         Enter(icon);
-        Check(!icon.IsVisible && reads.Count == 2 && reads[1] == (release, 0) && queries == 1);
+        Check(!icon.IsVisible && reads.Count == 2 && reads[1].Anchor == release &&
+            reads[1].Gesture == SelectionGesture.Verify && !reads[1].VerifyCopy && queries == 1);
+
+        Send(down, release, shift: true);
+        Send(up, release);
+        Flush();
+        Check(icon.IsVisible && reads[^1].Gesture == SelectionGesture.Shift);
 
         Send(down, release);
         Send(up | 0x0800, release); // Scroll and release, with no pointer displacement.
@@ -291,7 +332,8 @@ internal static class SelectionReaderChecks
         Send(down, origin);
         Send(up, release);
         Flush();
-        Check(icon.IsVisible && reads[^1] == (origin, 40));
+        Check(icon.IsVisible && reads[^1].Anchor == origin && reads[^1].Release == release &&
+            reads[^1].Gesture == SelectionGesture.Drag);
         sample = "changed";
         Enter(icon);
         Check(queries == 1 && !icon.IsVisible);
@@ -316,17 +358,31 @@ internal static class SelectionReaderChecks
         // The provider finishes after another press or loss of foreground.
         foreach (bool loseFocus in new[] { false, true })
         {
-            pending = new TaskCompletionSource<string?>();
+            pending = new TaskCompletionSource<SelectionRead>();
             Send(down, origin);
             Send(up, release);
             Flush();
             if (loseFocus) window++;
             else Send(down == 1 ? 4 : 1, origin);
             Flush();
-            pending.SetResult(sample);
+            pending.SetResult(new(SelectionStatus.Found, sample));
             Flush();
             Check(!icon.IsVisible && queries == 1);
         }
+        pending = null;
+        copied = true;
+        sample = "first\r\nsecond";
+        Send(down, origin);
+        Send(up, release);
+        Flush();
+        Check(icon.IsVisible && !icon.IsActive && queries == 1);
+        Enter(icon);
+        Check(!icon.IsVisible && reads[^1].VerifyCopy && queries == 2);
+        int readsBeforeShortDrag = reads.Count;
+        Send(down, origin);
+        Send(up, origin + new Vector(1, 0));
+        Flush();
+        Check(!icon.IsVisible && reads.Count == readsBeforeShortDrag && queries == 2);
         Console.WriteLine("Scroll selection, passive icon, hover verification and stale reads passed");
     }
 

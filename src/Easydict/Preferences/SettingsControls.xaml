@@ -9,10 +9,8 @@
             <Setter.Value>
                 <ControlTemplate TargetType="TabControl">
                     <DockPanel>
-                        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1">
-                            <TabPanel IsItemsHost="True" HorizontalAlignment="Center" Margin="0,1,0,10"
-                                      KeyboardNavigation.TabIndex="0" KeyboardNavigation.TabNavigation="Once"/>
-                        </Border>
+                        <TabPanel DockPanel.Dock="Top" IsItemsHost="True" HorizontalAlignment="Center" Margin="0,1,0,11"
+                                  KeyboardNavigation.TabIndex="0" KeyboardNavigation.TabNavigation="Once"/>
                         <ScrollViewer x:Name="Pages" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                       Focusable="False" PanningMode="VerticalOnly">
                             <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
@@ -67,6 +65,16 @@
         <Setter Property="Foreground" Value="{DynamicResource Faint}"/>
         <Setter Property="TextWrapping" Value="Wrap"/>
         <Setter Property="Margin" Value="0,4,0,0"/>
+    </Style>
+    <Style x:Key="SettingError" TargetType="TextBlock" BasedOn="{StaticResource Note}">
+        <Setter Property="Foreground" Value="{DynamicResource ErrorText}"/>
+        <Setter Property="AutomationProperties.LiveSetting" Value="Assertive"/>
+        <Setter Property="Margin" Value="3,6,3,0"/>
+        <Style.Triggers>
+            <Trigger Property="Text" Value="">
+                <Setter Property="Visibility" Value="Collapsed"/>
+            </Trigger>
+        </Style.Triggers>
     </Style>
     <Style x:Key="Group" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource Input}"/>

@@ -31,6 +31,7 @@ internal static class Program
         SettingsChecks.Run();
         Console.WriteLine("Translation and encrypted settings checks passed");
         SelectionChecks.Run();
+        SelectionCopyChecks.Run();
         Console.WriteLine("Layout and selection checks passed");
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         SelectionReaderChecks.Run();

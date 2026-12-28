@@ -21,6 +21,7 @@ public partial class App : Application
     private GlobalHotkeys _hotkeys = null!;
     private CaptureSession _capture = null!;
     private SelectionMonitor? _selection;
+    private volatile int _selectionRevision;
     private QueryWindow _panel = null!;
     private readonly Speech _speech = new();
     private readonly AppUpdater _updates = new();
@@ -88,8 +89,8 @@ public partial class App : Application
 
     private void OnShortcut(Shortcut command, string key)
     {
-        if (_dialog != null) { _dialog.RecordRegisteredShortcut(key); return; }
-        if (_capture.Selecting) return;
+        if (_dialog is { IsActive: true }) { _dialog.RecordRegisteredShortcut(key); return; }
+        if (_capture.Selecting || !PrepareLookup()) return;
         switch (command)
         {
             case Shortcut.Input:
@@ -108,23 +109,58 @@ public partial class App : Application
         }
     }
 
+    private void CancelSelection()
+    {
+        _selectionRevision++;
+        _selection?.Dismiss();
+    }
+
     private async Task TranslateSelectedAsync()
     {
         if (_settingsDamaged) { OpenSettings(); return; }
         _menu?.Close();
-        _selection?.Dismiss();
+        CancelSelection();
+        int revision = _selectionRevision;
         var foreground = MouseInput.Foreground;
         if (foreground == 0) { Notify("未读取到选中文本"); return; }
-        var text = await SelectionReader.ReadFocusedAsync(foreground,
-            () => _dialog == null && !_panel.Exiting && MouseInput.Foreground == foreground);
-        if (_dialog != null || _panel.Exiting) return;
-        if (string.IsNullOrWhiteSpace(text)) { Notify("未读取到选中文本"); return; }
+        bool Current() => revision == _selectionRevision && MouseInput.Foreground == foreground;
+        long started = Environment.TickCount64;
+        SelectionRead result;
+        try
+        {
+            // Even when automatic selection is off, a click during a shortcut
+            // read must cancel the pending copy and any late query.
+            using var watch = new MouseInput((button, _, _) =>
+            {
+                if (button != MouseInput.Button.Up && revision == _selectionRevision) _selectionRevision++;
+            });
+            result = await SelectionWorkflow.ReadAsync(
+                new(foreground, default, default, SelectionGesture.Shortcut), _settings, Current);
+        }
+        catch (Win32Exception)
+        {
+            result = await SelectionReader.ReadAsync(new(foreground, default, default, SelectionGesture.Shortcut), Current);
+        }
+        if (!Current() || _dialog != null || _panel.Exiting || _capture.Selecting) return;
+        SelectionDiagnostics.Report(SelectionGesture.Shortcut, result.Status, started, result.Copied);
+        if (result.Text is not { } text)
+        {
+            Notify(result.Status switch
+            {
+                SelectionStatus.ClipboardBusy => "剪贴板正忙，请重试",
+                SelectionStatus.ClipboardUnsupported => "无法安全备份剪贴板，已跳过强制取词",
+                SelectionStatus.RestoreFailed => "剪贴板恢复失败",
+                _ => "未读取到选中文本"
+            });
+            return;
+        }
         _capture.Cancel();
         _panel.Open(text, activate: true, autoQuery: _settings.AutoQuerySelectedText);
     }
 
     private void CaptureText(bool silent)
     {
+        CancelSelection();
         if (_settingsDamaged && !silent) { OpenSettings(); return; }
         _menu?.Close();
         // Finish handling the tray click before taking the snapshot.
@@ -165,6 +201,7 @@ public partial class App : Application
 
     private void TranslateClipboard()
     {
+        CancelSelection();
         if (_settingsDamaged) { OpenSettings(); return; }
         try
         {
@@ -232,10 +269,10 @@ public partial class App : Application
         {
             _selection = new SelectionMonitor(text =>
             {
-                if (_dialog != null || _capture.Selecting) return;
+                if (_capture.Selecting || !PrepareLookup()) return;
                 _capture.Cancel();
                 _panel.Open(text, autoQuery: _settings.AutoQuerySelectedText);
-            }, () => _settings);
+            }, () => _settings) { CanInspect = () => _dialog?.IsSheetOpen != true && !_capture.Selecting && !_panel.Exiting };
             _selection.ExternalPressed += _panel.DismissPassive;
         }
     }
@@ -259,6 +296,7 @@ public partial class App : Application
 
     private void OpenInput()
     {
+        CancelSelection();
         if (_capture.Selecting) return;
         _capture.Cancel();
         _menu?.Close();
@@ -274,6 +312,7 @@ public partial class App : Application
 
     private void ExitApplication()
     {
+        _selectionRevision++;
         _panel.Exiting = true;
         _capture.Cancel();
         Shutdown();
@@ -281,46 +320,64 @@ public partial class App : Application
 
     private void OpenSettings() => OpenSettings(checkUpdates: false);
 
+    // QueryWindowManager.present closes settings when a new lookup takes over.
+    // Leave the source app focused during a passive lookup or shortcut selection.
+    private bool PrepareLookup()
+    {
+        if (_dialog == null) return true;
+        var foreground = MouseInput.Foreground;
+        if (_settingsDamaged || !_dialog.TryCloseForLookup()) return false;
+        _dialog = null;
+        return foreground == MouseInput.Foreground;
+    }
+
     private void OpenSettings(bool checkUpdates)
     {
+        CancelSelection();
         if (_dialog != null) { _dialog.Activate(); return; }
         _capture.Cancel();
         _panel.DialogOpen = true;
         try
         {
-            _dialog = new SettingsWindow(_settings, SaveSettings, _updates);
-            if (checkUpdates) _dialog.Loaded += (_, _) => _dialog.CheckUpdates();
-            if (_panel.IsVisible) _dialog.Owner = _panel;
-            _dialog.ShowDialog();
-            if (_dialog.RestartRequested) ExitApplication();
+            var dialog = _dialog = new SettingsWindow(_settings, SaveSettings, _updates);
+            if (checkUpdates) dialog.Loaded += (_, _) => dialog.CheckUpdates();
+            if (_panel.IsVisible) dialog.Owner = _panel;
+            dialog.ShowDialog();
+            if (dialog.RestartRequested) ExitApplication();
         }
         finally
         {
+            bool restoreEditor = _dialog != null;
             _panel.DialogOpen = false;
             _dialog = null;
-            if (!_panel.Exiting && _panel.IsVisible) { _panel.Activate(); _panel.Surface.Editor.Focus(); }
+            if (restoreEditor && !_panel.Exiting && _panel.IsVisible) { _panel.Activate(); _panel.Surface.Editor.Focus(); }
         }
     }
 
     private void SaveSettings(Settings next)
     {
-        bool changed = next.Hotkey != _settings.Hotkey || next.SelectHotkey != _settings.SelectHotkey ||
+        if (next == _settings) return;
+        bool shortcutsChanged = next.Hotkey != _settings.Hotkey || next.SelectHotkey != _settings.SelectHotkey ||
                        next.PasteboardHotkey != _settings.PasteboardHotkey ||
                        next.ScreenshotHotkey != _settings.ScreenshotHotkey || next.OcrHotkey != _settings.OcrHotkey;
-        if (changed) _hotkeys.Register(next);
+        bool selectionChanged = next.SelectionEnabled != _settings.SelectionEnabled;
+        bool startupChanged = next.StartAtLogin != _settings.StartAtLogin;
+        if (shortcutsChanged) _hotkeys.Register(next, previous: _settings);
         try
         {
-            SetSelection(next.SelectionEnabled);
-            if (_settings.StartAtLogin != next.StartAtLogin || next.StartAtLogin) next.ApplyStartup();
+            if (selectionChanged) SetSelection(next.SelectionEnabled);
+            if (startupChanged) next.ApplyStartup();
             next.Save();
         }
         catch
         {
-            if (changed) _hotkeys.Register(_settings, Notify);
-            try { SetSelection(_settings.SelectionEnabled); } catch (Win32Exception) { }
-            if (next.StartAtLogin != _settings.StartAtLogin)
+            if (shortcutsChanged) _hotkeys.Register(_settings, Notify);
+            if (selectionChanged)
+                try { SetSelection(_settings.SelectionEnabled); } catch (Win32Exception) { }
+            if (startupChanged)
                 try { _settings.ApplyStartup(); } catch { }
-            throw new InvalidOperationException("无法保存设置，请检查快捷键和系统权限");
+            throw new InvalidOperationException(startupChanged ? "无法更改开机自启动，请检查系统权限" :
+                selectionChanged ? "无法更改划词设置，请重试" : "无法保存设置，请重试");
         }
         if (_settings.ApiKey != next.ApiKey || _settings.Model != next.Model ||
             _settings.YoudaoEnabled != next.YoudaoEnabled || _settings.BingEnabled != next.BingEnabled ||
@@ -330,13 +387,18 @@ public partial class App : Application
             _settings.RemoveCodeComments != next.RemoveCodeComments ||
             _settings.AutoSplitWords != next.AutoSplitWords) _panel.ResetResults();
         if (_settings.SelectionEnabled && !next.SelectionEnabled) _panel.DismissPassive();
-        if (!next.AutoCopyFirst) _panel.DisableAutoCopy();
-        _settingsDamaged = false;
+        if (_settings.AutoCopyFirst && !next.AutoCopyFirst) _panel.DisableAutoCopy();
+        var previous = _settings;
         _settings = next;
-        _updates.SetAutomatic(next.AutoCheckUpdates);
-        Theme.Apply(next.Theme);
-        Theme.SetFontSize(next.FontSizeIndex);
-        _panel.FitHeight(false);
+        if (_settingsDamaged || previous.AutoCheckUpdates != next.AutoCheckUpdates)
+            _updates.SetAutomatic(next.AutoCheckUpdates);
+        _settingsDamaged = false;
+        if (previous.Theme != next.Theme) Theme.Apply(next.Theme);
+        if (previous.FontSizeIndex != next.FontSizeIndex)
+        {
+            Theme.SetFontSize(next.FontSizeIndex);
+            _panel.FitHeight(false);
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)

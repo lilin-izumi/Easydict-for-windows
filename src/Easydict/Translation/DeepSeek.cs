@@ -22,6 +22,7 @@ public static partial class Translator
         Action<string> onPartial, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(apiKey)) throw new InvalidOperationException("请先设置 DeepSeek API Key");
+        if (string.IsNullOrWhiteSpace(model)) throw new InvalidOperationException("请先选择 DeepSeek 模型");
         var key = apiKey.Trim();
         foreach (var c in key)
             if (c is < '!' or > '~') throw new InvalidOperationException("请检查 DeepSeek API Key");
@@ -37,7 +38,7 @@ public static partial class Translator
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
         request.Content = JsonContent.Create(new
         {
-            model = string.IsNullOrWhiteSpace(model) ? "deepseek-flash" : model.Trim(),
+            model = model.Trim(),
             stream = true,
             thinking = new { type = "disabled" },
             messages = new[]

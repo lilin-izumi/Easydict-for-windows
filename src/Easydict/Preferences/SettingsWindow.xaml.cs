@@ -40,10 +40,11 @@ public partial class SettingsWindow : Window
 
     private sealed record ServiceRowElements(string Id, Border Row);
 
-    private readonly Settings _current;
+    // Last successful write. An unfinished text edit must never ride along with another setting.
+    private Settings _current;
     private readonly Action<Settings> _save;
     private readonly AppUpdater _updates;
-    private readonly List<string> _serviceOrder;
+    private List<string> _serviceOrder;
     private readonly Dictionary<string, CheckBox> _serviceToggles;
     private readonly List<ServiceRowElements> _serviceRows = [];
     private string _selectedServiceId;
@@ -53,6 +54,9 @@ public partial class SettingsWindow : Window
     private int _dropSlot = -1;
     private bool _syncingSecret;
     private bool _syncingModels;
+    private bool _keyEdited;
+    private bool _modelsEdited;
+    private bool _restoringCopy;
     private bool _secretShown;
     private CancellationTokenSource? _validation;
     private CancellationTokenSource? _modelFetch;
@@ -78,10 +82,10 @@ public partial class SettingsWindow : Window
         _serviceOrder = [.. current.GetServiceOrder()];
         _selectedServiceId = _serviceOrder[0];
 
-        Youdao = CreateServiceSwitch(Services[Settings.YoudaoServiceId], current.YoudaoEnabled);
-        Bing = CreateServiceSwitch(Services[Settings.BingServiceId], current.BingEnabled);
-        Google = CreateServiceSwitch(Services[Settings.GoogleServiceId], current.GoogleEnabled);
-        DeepSeek = CreateServiceSwitch(Services[Settings.DeepSeekServiceId], current.DeepSeekEnabled);
+        Youdao = CreateServiceSwitch(Services[Settings.YoudaoServiceId]);
+        Bing = CreateServiceSwitch(Services[Settings.BingServiceId]);
+        Google = CreateServiceSwitch(Services[Settings.GoogleServiceId]);
+        DeepSeek = CreateServiceSwitch(Services[Settings.DeepSeekServiceId]);
         _serviceToggles = new(StringComparer.Ordinal)
         {
             [Settings.YoudaoServiceId] = Youdao,
@@ -92,10 +96,19 @@ public partial class SettingsWindow : Window
         RenderServiceList();
         UpdateServiceDetail();
 
-        AutoUpdates.IsChecked = current.AutoCheckUpdates;
+        BindSwitch(Youdao, current.YoudaoEnabled, ServiceError, v => _current with { YoudaoEnabled = v });
+        BindSwitch(Bing, current.BingEnabled, ServiceError, v => _current with { BingEnabled = v });
+        BindSwitch(Google, current.GoogleEnabled, ServiceError, v => _current with { GoogleEnabled = v });
+        BindSwitch(DeepSeek, current.DeepSeekEnabled, ServiceError, v => _current with { DeepSeekEnabled = v });
+
+        BindSwitch(AutoUpdates, current.AutoCheckUpdates, SheetError, v => _current with { AutoCheckUpdates = v });
         LocalVersion.Text = $"当前版本 {_updates.VersionText}";
         _updates.Changed += ShowUpdateState;
-        Deactivated += (_, _) => HideSecret();
+        Deactivated += (_, _) =>
+        {
+            HideSecret();
+            CommitServiceEdits();
+        };
         Closed += (_, _) =>
         {
             _updates.Changed -= ShowUpdateState;
@@ -104,53 +117,80 @@ public partial class SettingsWindow : Window
         };
         ShowUpdateState();
 
-        Hotkey.Text = current.Hotkey;
-        SelectKey.Text = current.SelectHotkey;
-        PasteboardKey.Text = current.PasteboardHotkey;
-        ScreenshotKey.Text = current.ScreenshotHotkey;
-        OcrKey.Text = current.OcrHotkey;
-        QueryOcr.IsChecked = current.AutoQueryOcrText;
-        CopyOcr.IsChecked = current.AutoCopyOcrText;
-        Selection.IsChecked = current.SelectionEnabled;
-        AutoQuerySelection.IsChecked = current.AutoQuerySelectedText;
-        ClickToQuery.IsChecked = current.ClickQuery;
+        BindShortcut(Hotkey, current.Hotkey, ShortcutError, v => _current with { Hotkey = v });
+        BindShortcut(SelectKey, current.SelectHotkey, ShortcutError, v => _current with { SelectHotkey = v });
+        BindShortcut(PasteboardKey, current.PasteboardHotkey, ShortcutError, v => _current with { PasteboardHotkey = v });
+        BindShortcut(ScreenshotKey, current.ScreenshotHotkey, ScreenshotError, v => _current with { ScreenshotHotkey = v });
+        BindShortcut(OcrKey, current.OcrHotkey, ScreenshotError, v => _current with { OcrHotkey = v });
+
+        BindSwitch(QueryOcr, current.AutoQueryOcrText, OcrError, v => _current with { AutoQueryOcrText = v });
+        BindSwitch(CopyOcr, current.AutoCopyOcrText, OcrError, v => _current with { AutoCopyOcrText = v });
+        BindSwitch(Selection, current.SelectionEnabled, SelectionError, v => _current with { SelectionEnabled = v });
+        BindSwitch(AutoQuerySelection, current.AutoQuerySelectedText, SelectionError, v => _current with { AutoQuerySelectedText = v });
+        BindSwitch(ClickToQuery, current.ClickQuery, SelectionError, v => _current with { ClickQuery = v });
+        RestoreCopySettings();
+        CopyApps.TextChanged += (_, _) => CopyError.Visibility = Visibility.Collapsed;
+        CopyApps.LostKeyboardFocus += (_, e) =>
+        {
+            if (e.NewFocus != SheetDone || Mouse.LeftButton != MouseButtonState.Pressed) CommitCopySettings();
+        };
+        CopyMode.SelectionChanged += CopyModeChanged;
+
         Scale.Value = current.FontSizeIndex;
         Scale.SizeChanged += (_, _) => UpdateScaleStops();
-        Scale.ValueChanged += (_, _) => UpdateScaleStops();
+        Scale.ValueChanged += (_, e) =>
+        {
+            UpdateScaleStops();
+            if (!Commit(_current with { FontSizeIndex = (int)e.NewValue }, GeneralError))
+                Scale.Value = e.OldValue;
+        };
         Minimum.Value = current.MinSelectionLength;
-        NoEnglish.IsChecked = current.ExcludeEnglish;
-        NoChinese.IsChecked = current.ExcludeChinese;
-        AutoPaste.IsChecked = current.AutoQueryPastedText;
-        AutoCopy.IsChecked = current.AutoCopyFirst;
-        ReplaceNewline.IsChecked = current.ReplaceNewlineWithSpace;
-        RemoveComments.IsChecked = current.RemoveCodeComments;
-        SplitWords.IsChecked = current.AutoSplitWords;
+        Minimum.ValueChanged += (_, e) =>
+        {
+            if (!Commit(_current with { MinSelectionLength = (int)e.NewValue }, SheetError))
+                Minimum.Value = e.OldValue;
+        };
+        BindSwitch(NoEnglish, current.ExcludeEnglish, SheetError, v => _current with { ExcludeEnglish = v });
+        BindSwitch(NoChinese, current.ExcludeChinese, SheetError, v => _current with { ExcludeChinese = v });
+        BindSwitch(AutoPaste, current.AutoQueryPastedText, SheetError, v => _current with { AutoQueryPastedText = v });
+        BindSwitch(AutoCopy, current.AutoCopyFirst, SheetError, v => _current with { AutoCopyFirst = v });
+        BindSwitch(ReplaceNewline, current.ReplaceNewlineWithSpace, SheetError, v => _current with { ReplaceNewlineWithSpace = v });
+        BindSwitch(RemoveComments, current.RemoveCodeComments, SheetError, v => _current with { RemoveCodeComments = v });
+        BindSwitch(SplitWords, current.AutoSplitWords, SheetError, v => _current with { AutoSplitWords = v });
+
         AtCursor.IsChecked = current.FollowMouse;
         AtRight.IsChecked = !current.FollowMouse;
-        AtRight.Checked += (_, _) => UpdateWindowPositionSummary();
-        AtCursor.Checked += (_, _) => UpdateWindowPositionSummary();
+        AtRight.Checked += PositionChanged;
+        AtCursor.Checked += PositionChanged;
         UpdateWindowPositionSummary();
+
         SystemTheme.IsChecked = current.Theme == "System";
         Dark.IsChecked = current.Theme == "Dark";
         Light.IsChecked = current.Theme == "Light";
-        Startup.IsChecked = current.StartAtLogin;
+        SystemTheme.Checked += AppearanceChanged;
+        Light.Checked += AppearanceChanged;
+        Dark.Checked += AppearanceChanged;
+        BindSwitch(Startup, current.StartAtLogin, GeneralError, v => _current with { StartAtLogin = v });
 
         Secret.Password = current.ApiKey;
         SupportedModels.Text = current.SupportedModels;
         SyncModelChoices(current.Model);
+        _keyEdited = _modelsEdited = false;
+        Secret.LostKeyboardFocus += ServiceFieldLostFocus;
+        SecretVisible.LostKeyboardFocus += ServiceFieldLostFocus;
+        SupportedModels.LostKeyboardFocus += ServiceFieldLostFocus;
         UpdateValidationButton();
 
-        SystemTheme.Checked += PreviewAppearance;
-        Light.Checked += PreviewAppearance;
-        Dark.Checked += PreviewAppearance;
+        Tabs.SelectedValue = current.HasEnabledService ? current.SelectedTab : "service";
+        if (Tabs.SelectedIndex < 0) Tabs.SelectedIndex = 0;
+        Tabs.SelectionChanged += PageChanged;
     }
 
-    private CheckBox CreateServiceSwitch(ServiceMeta meta, bool enabled)
+    private CheckBox CreateServiceSwitch(ServiceMeta meta)
     {
         var toggle = new CheckBox
         {
             Style = (Style)FindResource("MiniSwitch"),
-            IsChecked = enabled,
             Margin = new Thickness(8, 0, 2, 0)
         };
         AutomationProperties.SetName(toggle, meta.Title);
@@ -160,6 +200,8 @@ public partial class SettingsWindow : Window
     internal void SelectService(string id)
     {
         if (!Services.ContainsKey(id)) return;
+        if (_selectedServiceId != id && !CommitServiceEdits()) return;
+        if (id != Settings.DeepSeekServiceId) HideSecret();
         _selectedServiceId = id;
         UpdateServiceSelectionVisuals();
         UpdateServiceDetail();
@@ -170,8 +212,7 @@ public partial class SettingsWindow : Window
         int index = _serviceOrder.IndexOf(id);
         int target = index + delta;
         if (index < 0 || target < 0 || target >= _serviceOrder.Count) return;
-        (_serviceOrder[index], _serviceOrder[target]) = (_serviceOrder[target], _serviceOrder[index]);
-        RenderServiceList();
+        ReorderService(id, target);
     }
 
     internal void ReorderService(string id, int targetIndex)
@@ -180,8 +221,11 @@ public partial class SettingsWindow : Window
         if (current < 0) return;
         int clamped = Math.Clamp(targetIndex, 0, _serviceOrder.Count - 1);
         if (current == clamped) return;
-        _serviceOrder.RemoveAt(current);
-        _serviceOrder.Insert(clamped, id);
+        var order = new List<string>(_serviceOrder);
+        order.RemoveAt(current);
+        order.Insert(clamped, id);
+        if (!Commit(_current with { ServiceOrder = string.Join(',', order) }, ServiceError)) return;
+        _serviceOrder = order;
         RenderServiceList();
     }
 
@@ -384,7 +428,6 @@ public partial class SettingsWindow : Window
         _remoteModelFetcher = fetcher ?? (token => Translator.FetchDeepSeekModelsAsync(CurrentApiKey, token));
         _remoteModelsSheetActive = true;
         OpenSheet("获取模型列表", RemoteModelsSheetBody, confirmable: true);
-        SheetDone.IsEnabled = false;
         RemoteModelsSearch.Text = "";
         RemoteModelsSearchPlaceholder.Visibility = Visibility.Visible;
         _ = LoadRemoteModelsAsync();
@@ -392,29 +435,35 @@ public partial class SettingsWindow : Window
 
     private void OpenSheet(string title, UIElement body, bool confirmable = false)
     {
+        SheetError.Text = "";
         UpdatesSheetBody.Visibility = Visibility.Collapsed;
         WindowDisplaySheetBody.Visibility = Visibility.Collapsed;
         BehaviorSheetBody.Visibility = Visibility.Collapsed;
         IconConditionsSheetBody.Visibility = Visibility.Collapsed;
+        CopySheetBody.Visibility = Visibility.Collapsed;
         RemoteModelsSheetBody.Visibility = Visibility.Collapsed;
         if (!confirmable) _remoteModelsSheetActive = false;
         SheetCancel.Visibility = confirmable ? Visibility.Visible : Visibility.Collapsed;
         SheetDone.Content = confirmable ? "确定" : "完成";
-        SheetDone.IsEnabled = true;
+        SheetDone.IsEnabled = !confirmable;
         SheetTitle.Text = title;
         body.Visibility = Visibility.Visible;
+        MainSettings.IsEnabled = false;
         SheetOverlay.Visibility = Visibility.Visible;
-        SheetDone.Focus();
+        (confirmable ? SheetCancel : SheetDone).Focus();
     }
 
     internal void CloseSheet()
     {
+        if (CopySheetBody.Visibility == Visibility.Visible)
+            RestoreCopySettings();
         CancelModelFetch();
         _remoteModelsSheetActive = false;
         SheetCancel.Visibility = Visibility.Collapsed;
         SheetDone.Content = "完成";
         SheetDone.IsEnabled = true;
         SheetOverlay.Visibility = Visibility.Collapsed;
+        MainSettings.IsEnabled = true;
         UpdateWindowPositionSummary();
     }
 
@@ -422,9 +471,25 @@ public partial class SettingsWindow : Window
     private void OpenWindowSheetClick(object sender, RoutedEventArgs e) => OpenWindowDisplaySheet();
     private void OpenBehaviorSheetClick(object sender, RoutedEventArgs e) => OpenBehaviorSheet();
     private void OpenConditionsSheetClick(object sender, RoutedEventArgs e) => OpenIconConditionsSheet();
+    private void OpenCopySheetClick(object sender, RoutedEventArgs e) => OpenCopySheet();
+    private void OpenCopySheet() => OpenSheet("强制取词", CopySheetBody);
+
+    private void ChooseCopyApps(object sender, RoutedEventArgs e)
+    {
+        var picker = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "添加应用", Filter = "应用程序 (*.exe)|*.exe", Multiselect = true, AddToRecent = false
+        };
+        if (picker.ShowDialog(this) == true)
+        {
+            CopyApps.Text = string.Join(", ", Settings.ApplicationNames(CopyApps.Text)
+                .Concat(picker.SafeFileNames).Distinct(StringComparer.OrdinalIgnoreCase));
+            CommitCopySettings();
+        }
+    }
     private void OpenRemoteModelsClick(object sender, RoutedEventArgs e)
     {
-        if (CurrentApiKey.Length == 0) return;
+        if (!CommitServiceEdits() || CurrentApiKey.Length == 0) return;
         OpenRemoteModelsSheet();
     }
 
@@ -432,11 +497,16 @@ public partial class SettingsWindow : Window
 
     private void CloseSheetClick(object sender, RoutedEventArgs e)
     {
+        if (CopySheetBody.Visibility == Visibility.Visible && !CommitCopySettings())
+        {
+            CopyApps.Focus();
+            return;
+        }
         if (_remoteModelsSheetActive && _remoteModels.Length > 0)
         {
             var existing = Settings.ParseSupportedModels(SupportedModels.Text);
             var merged = MergeRemoteModels(existing, _remoteModels, _selectedRemoteModels);
-            SupportedModels.Text = string.Join(", ", merged);
+            if (!SaveModels(string.Join(", ", merged), _current.Model, SheetError)) return;
         }
         CloseSheet();
     }
@@ -483,6 +553,11 @@ public partial class SettingsWindow : Window
             RemoteModelsPicker.Visibility = Visibility.Visible;
             RenderRemoteModels();
             SheetDone.IsEnabled = _remoteModels.Length > 0;
+            if (IsActive)
+            {
+                RemoteModelsPicker.UpdateLayout();
+                RemoteModelsSearch.Focus();
+            }
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
@@ -565,16 +640,27 @@ public partial class SettingsWindow : Window
 
     private void WindowPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (IsSheetOpen)
+        if (Model.IsDropDownOpen || CopyMode.IsDropDownOpen) return;
+        if (e.Key == Key.Escape)
         {
-            if (e.Key == Key.Escape)
+            e.Handled = true;
+            if (!IsSheetOpen) Close();
+            else
             {
+                // Escape discards an incomplete application name, never an applied preference.
+                if (CopySheetBody.Visibility == Visibility.Visible) CommitCopySettings();
                 CloseSheet();
-                e.Handled = true;
             }
             return;
         }
-        if (Tabs.SelectedIndex == 1 && Keyboard.Modifiers == ModifierKeys.Alt)
+        if (IsSheetOpen) return;
+        if (e.Key == Key.Enter && (Secret.IsKeyboardFocused || SecretVisible.IsKeyboardFocused || SupportedModels.IsKeyboardFocused))
+        {
+            e.Handled = true;
+            CommitServiceEdits();
+            return;
+        }
+        if (Tabs.SelectedValue is "service" && Keyboard.Modifiers == ModifierKeys.Alt)
         {
             if (e.SystemKey == Key.Up) { MoveService(_selectedServiceId, -1); e.Handled = true; }
             else if (e.SystemKey == Key.Down) { MoveService(_selectedServiceId, 1); e.Handled = true; }
@@ -586,7 +672,7 @@ public partial class SettingsWindow : Window
 
     internal void CheckUpdates()
     {
-        Tabs.SelectedIndex = 0;
+        Tabs.SelectedValue = "general";
         OpenUpdatesSheet();
         _ = _updates.CheckAsync();
     }
@@ -610,7 +696,7 @@ public partial class SettingsWindow : Window
             ? $"发现新版本 v{version}"
             : $"v{_updates.VersionText}";
         UpdateAction.IsEnabled = state != UpdateState.Checking;
-        UpdateAction.ToolTip = state == UpdateState.Ready ? "保存设置，安装更新并重启 Easydict" : null;
+        UpdateAction.ToolTip = state == UpdateState.Ready ? "安装更新并重启 Easydict" : null;
         ReleasePage.Content = state == UpdateState.CheckFailed ? "发布页" : "更新说明";
         ReleasePage.Visibility = state is UpdateState.CheckFailed or UpdateState.DownloadFailed ||
             (_updates.IsInstalled && state is UpdateState.Available or UpdateState.Ready)
@@ -623,12 +709,12 @@ public partial class SettingsWindow : Window
         if (_updates.State != UpdateState.CheckFailed && _updates.AvailableVersion is { } version)
             url += "/tag/v" + version;
         try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
-        catch { Error.Text = "无法打开 GitHub 发布页"; }
+        catch { SheetError.Text = "无法打开 GitHub 发布页"; }
     }
 
     private void RunUpdateAction(object sender, RoutedEventArgs e)
     {
-        Error.Text = "";
+        SheetError.Text = "";
         switch (_updates.State)
         {
             case UpdateState.Available:
@@ -640,12 +726,11 @@ public partial class SettingsWindow : Window
                 _updates.CancelDownload();
                 break;
             case UpdateState.Ready:
-                CloseSheet();
-                if (!TrySave()) return;
+                if (!CommitServiceEdits()) return;
                 try { _updates.InstallOnExit(); }
-                catch { Error.Text = "无法启动更新程序，请从发布页下载"; return; }
+                catch { SheetError.Text = "无法启动更新程序，请从发布页下载"; return; }
                 RestartRequested = true;
-                DialogResult = true;
+                Close();
                 break;
             default:
                 CheckUpdates();
@@ -655,8 +740,9 @@ public partial class SettingsWindow : Window
 
     private void ToggleSecretVisibility(object sender, RoutedEventArgs e)
     {
-        if (_secretShown) HideSecret();
-        else ShowSecret();
+        if (!_secretShown) { ShowSecret(); return; }
+        HideSecret();
+        Secret.Focus();
     }
 
     private void ShowSecret()
@@ -687,17 +773,13 @@ public partial class SettingsWindow : Window
 
     private string CurrentApiKey => (_secretShown ? SecretVisible.Text : Secret.Password).Trim();
 
-    private string CurrentModel =>
-        Model.SelectedItem is string selected && !string.IsNullOrWhiteSpace(selected)
-            ? selected.Trim()
-            : Settings.ParseSupportedModels(SupportedModels.Text) is [{ } first, ..]
-                ? first
-                : new Settings().Model;
+    private string CurrentModel => Model.SelectedItem as string ?? "";
 
     private async void RunValidateDeepSeek(object sender, RoutedEventArgs e)
     {
+        if (!CommitServiceEdits()) return;
         string apiKey = CurrentApiKey;
-        if (apiKey.Length == 0 || _validating) return;
+        if (apiKey.Length == 0 || CurrentModel.Length == 0 || _validating) return;
         string model = CurrentModel;
 
         CancelValidation();
@@ -751,7 +833,7 @@ public partial class SettingsWindow : Window
     {
         bool hasKey = _secretShown ? SecretVisible.Text.Length > 0 : Secret.SecurePassword.Length > 0;
         Placeholder.Visibility = hasKey ? Visibility.Collapsed : Visibility.Visible;
-        ValidateDeepSeek.IsEnabled = !_validating && hasKey;
+        ValidateDeepSeek.IsEnabled = !_validating && hasKey && CurrentModel.Length > 0;
         FetchModelsButton.IsEnabled = hasKey;
     }
 
@@ -773,10 +855,19 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private string Appearance => Dark.IsChecked == true ? "Dark" : Light.IsChecked == true ? "Light" : "System";
+    private void AppearanceChanged(object sender, RoutedEventArgs e)
+    {
+        string theme = sender == Dark ? "Dark" : sender == Light ? "Light" : "System";
+        if (!Commit(_current with { Theme = theme }, GeneralError))
+            (_current.Theme == "Dark" ? Dark : _current.Theme == "Light" ? Light : SystemTheme).IsChecked = true;
+    }
 
-    // Keep the preview local to this dialog. Cancelling leaves the query panel untouched.
-    private void PreviewAppearance(object sender, RoutedEventArgs e) => Theme.Apply(Appearance, Resources);
+    private void PositionChanged(object sender, RoutedEventArgs e)
+    {
+        if (!Commit(_current with { FollowMouse = sender == AtCursor }, SheetError))
+            (_current.FollowMouse ? AtCursor : AtRight).IsChecked = true;
+        UpdateWindowPositionSummary();
+    }
 
     protected override void OnSourceInitialized(EventArgs e)
     {
@@ -804,9 +895,22 @@ public partial class SettingsWindow : Window
 
     private void PageChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (sender == e.OriginalSource && sender is TabControl tabs &&
-            tabs.Template?.FindName("Pages", tabs) is ScrollViewer pages)
-            pages.ScrollToTop();
+        if (e.OriginalSource != Tabs || Tabs.SelectedValue is not string tab) return;
+        if (tab != "service")
+        {
+            if (!CommitServiceEdits()) { Tabs.SelectedValue = "service"; return; }
+            HideSecret();
+        }
+        if (Tabs.Template?.FindName("Pages", Tabs) is ScrollViewer pages) pages.ScrollToTop();
+        if (_current.HasEnabledService)
+            Commit(_current with { SelectedTab = tab }, tab switch
+            {
+                "service" => ServiceError,
+                "translation" => ShortcutError,
+                "selection" => SelectionError,
+                "screenshot" => ScreenshotError,
+                _ => GeneralError
+            });
     }
 
     // Registered keys arrive as WM_HOTKEY, not as a TextBox KeyDown.
@@ -815,7 +919,6 @@ public partial class SettingsWindow : Window
         if (Keyboard.FocusedElement is TextBox box &&
             (box == Hotkey || box == SelectKey || box == PasteboardKey || box == ScreenshotKey || box == OcrKey))
         {
-            Error.Text = "";
             box.Text = shortcut;
         }
     }
@@ -829,9 +932,10 @@ public partial class SettingsWindow : Window
             Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return;
 
         var box = (TextBox)sender;
+        var error = box == ScreenshotKey || box == OcrKey ? ScreenshotError : ShortcutError;
+        error.Text = "";
         if (key is Key.Back or Key.Delete)
         {
-            Error.Text = "";
             box.Clear();
             return;
         }
@@ -841,11 +945,10 @@ public partial class SettingsWindow : Window
         if (mods.HasFlag(ModifierKeys.Windows) ||
             (!function && (!letterOrDigit || (mods & (ModifierKeys.Control | ModifierKeys.Alt)) == 0)))
         {
-            Error.Text = "请按下 Ctrl 或 Alt 与字母、数字的组合，或使用功能键";
+            error.Text = "请按下 Ctrl 或 Alt 与字母、数字的组合，或使用功能键";
             return;
         }
 
-        Error.Text = "";
         box.Text = (mods.HasFlag(ModifierKeys.Control) ? "Ctrl+" : "") +
                       (mods.HasFlag(ModifierKeys.Alt) ? "Alt+" : "") +
                       (mods.HasFlag(ModifierKeys.Shift) ? "Shift+" : "") +
@@ -855,14 +958,7 @@ public partial class SettingsWindow : Window
     private void KeyChanged(object sender, RoutedEventArgs e)
     {
         if (_syncingSecret) return;
-        CancelValidation();
-        ValidateStatus.Text = "";
-        UpdateValidationButton();
-    }
-
-    private void VisibleKeyChanged(object sender, TextChangedEventArgs e)
-    {
-        if (_syncingSecret) return;
+        _keyEdited = true;
         CancelValidation();
         ValidateStatus.Text = "";
         UpdateValidationButton();
@@ -895,83 +991,164 @@ public partial class SettingsWindow : Window
 
     private void SupportedModelsChanged(object sender, TextChangedEventArgs e)
     {
-        SyncModelChoices(Model.SelectedItem as string);
+        _modelsEdited = true;
+        SyncModelChoices(_current.Model);
         CancelValidation();
         ValidateStatus.Text = "";
+        UpdateValidationButton();
     }
 
     private void ModelSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_syncingModels) return;
+        _modelsEdited = true;
         CancelValidation();
         ValidateStatus.Text = "";
+        UpdateValidationButton();
+        CommitModels();
     }
 
-    private void Save(object sender, RoutedEventArgs e)
+    private bool Commit(Settings next, TextBlock error)
     {
-        if (IsSheetOpen)
+        if (next == _current) return true;
+        if (!next.HasEnabledService)
         {
-            if (SheetDone.IsEnabled) CloseSheetClick(sender, e);
-            return;
-        }
-        if (TrySave()) DialogResult = true;
-    }
-
-    private bool TrySave()
-    {
-        string apiKey = CurrentApiKey;
-        if (Youdao.IsChecked != true && Bing.IsChecked != true &&
-            Google.IsChecked != true && DeepSeek.IsChecked != true)
-        {
-            Tabs.SelectedIndex = 1;
-            Error.Text = "请至少启用一项服务";
+            error.Text = "请至少启用一项服务";
             return false;
         }
-
         try
         {
-            _save(_current with
-            {
-                Hotkey = Hotkey.Text,
-                SelectHotkey = SelectKey.Text,
-                PasteboardHotkey = PasteboardKey.Text,
-                ScreenshotHotkey = ScreenshotKey.Text,
-                OcrHotkey = OcrKey.Text,
-                AutoQueryOcrText = QueryOcr.IsChecked == true,
-                AutoCopyOcrText = CopyOcr.IsChecked == true,
-                SelectionEnabled = Selection.IsChecked == true,
-                AutoQuerySelectedText = AutoQuerySelection.IsChecked == true,
-                ClickQuery = ClickToQuery.IsChecked == true,
-                FontSizeIndex = (int)Scale.Value,
-                MinSelectionLength = (int)Minimum.Value,
-                ExcludeEnglish = NoEnglish.IsChecked == true,
-                ExcludeChinese = NoChinese.IsChecked == true,
-                AutoQueryPastedText = AutoPaste.IsChecked == true,
-                AutoCopyFirst = AutoCopy.IsChecked == true,
-                ReplaceNewlineWithSpace = ReplaceNewline.IsChecked == true,
-                RemoveCodeComments = RemoveComments.IsChecked == true,
-                AutoSplitWords = SplitWords.IsChecked == true,
-                FollowMouse = AtCursor.IsChecked == true,
-                Theme = Appearance,
-                StartAtLogin = Startup.IsChecked == true,
-                AutoCheckUpdates = AutoUpdates.IsChecked == true,
-                YoudaoEnabled = Youdao.IsChecked == true,
-                BingEnabled = Bing.IsChecked == true,
-                GoogleEnabled = Google.IsChecked == true,
-                DeepSeekEnabled = DeepSeek.IsChecked == true,
-                ServiceOrder = string.Join(',', _serviceOrder),
-                ApiKey = apiKey,
-                SupportedModels = string.IsNullOrWhiteSpace(SupportedModels.Text)
-                    ? Settings.DefaultSupportedModels
-                    : SupportedModels.Text.Trim(),
-                Model = CurrentModel
-            });
+            _save(next);
+            _current = next;
+            error.Text = "";
+            return true;
         }
         catch (InvalidOperationException exception)
         {
-            Error.Text = exception.Message;
+            error.Text = exception.Message;
             return false;
         }
+    }
+
+    private void BindSwitch(CheckBox box, bool initial, TextBlock error, Func<bool, Settings> change)
+    {
+        box.IsChecked = initial;
+        box.Checked += Changed;
+        box.Unchecked += Changed;
+        void Changed(object sender, RoutedEventArgs e)
+        {
+            bool value = box.IsChecked == true;
+            if (!Commit(change(value), error)) box.IsChecked = !value;
+        }
+    }
+
+    private void BindShortcut(TextBox box, string previous, TextBlock error, Func<string, Settings> change)
+    {
+        box.Text = previous;
+        box.TextChanged += (_, _) =>
+        {
+            if (Commit(change(box.Text), error)) previous = box.Text;
+            else box.Text = previous;
+        };
+    }
+
+    private void ServiceFieldLostFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (_syncingSecret) return;
+        // Mouse clicks commit in the action handler so a failed save stops the request.
+        // Tabbing to the same button still ends the edit, even if the button is never pressed.
+        if (Mouse.LeftButton == MouseButtonState.Pressed &&
+            (e.NewFocus == FetchModelsButton || e.NewFocus == ValidateDeepSeek || e.NewFocus == ToggleSecret)) return;
+        if (sender == SupportedModels) CommitModels();
+        else CommitKey();
+    }
+
+    private bool CommitKey()
+    {
+        if (!_keyEdited) return true;
+        _keyEdited = false;
+        if (Commit(_current with { ApiKey = CurrentApiKey }, DeepSeekError)) return true;
+        HideSecret();
+        Secret.Password = _current.ApiKey;
+        _keyEdited = false;
+        return false;
+    }
+
+    private bool CommitModels() =>
+        !_modelsEdited || SaveModels(SupportedModels.Text, CurrentModel, DeepSeekError);
+
+    private bool SaveModels(string text, string preferred, TextBlock error)
+    {
+        string list = text.Trim();
+        var choices = Settings.ParseSupportedModels(list);
+        // StreamService.resolvedModel keeps an explicitly empty catalog empty.
+        if (choices.Length == 0) list = "";
+        string model = choices.Contains(preferred, StringComparer.Ordinal) ? preferred : choices.FirstOrDefault() ?? "";
+        bool saved = Commit(_current with { SupportedModels = list, Model = model }, error);
+        if (SupportedModels.Text != _current.SupportedModels) SupportedModels.Text = _current.SupportedModels;
+        if (CurrentModel != _current.Model) SyncModelChoices(_current.Model);
+        _modelsEdited = false;
+        return saved;
+    }
+
+    private bool CommitServiceEdits() => CommitKey() && CommitModels();
+
+    private void RestoreCopySettings()
+    {
+        _restoringCopy = true;
+        CopyMode.SelectedIndex = (int)_current.CopyMode;
+        CopyApps.Text = _current.AutoCopyApps;
+        CopyError.Visibility = Visibility.Collapsed;
+        _restoringCopy = false;
+    }
+
+    private void CopyModeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_restoringCopy) return;
+        CopyError.Visibility = Visibility.Collapsed;
+        // The user has to choose an executable before automatic copying can be enabled.
+        if (CopyMode.SelectedIndex == (int)SelectionCopyMode.Automatic && string.IsNullOrWhiteSpace(CopyApps.Text))
+            return;
+        CommitCopySettings();
+    }
+
+    private bool CommitCopySettings()
+    {
+        if (_restoringCopy || !IsSheetOpen || CopySheetBody.Visibility != Visibility.Visible) return true;
+        var mode = (SelectionCopyMode)CopyMode.SelectedIndex;
+        string apps = _current.AutoCopyApps;
+        if (mode == SelectionCopyMode.Automatic)
+        {
+            var names = Settings.ApplicationNames(CopyApps.Text);
+            if (names.Length == 0 || !names.All(Settings.ValidApplicationName))
+            {
+                CopyError.Visibility = Visibility.Visible;
+                return false;
+            }
+            apps = string.Join(", ", names.Distinct(StringComparer.OrdinalIgnoreCase));
+        }
+        if (!Commit(_current with { CopyMode = mode, AutoCopyApps = apps }, SheetError))
+        {
+            RestoreCopySettings();
+            return false;
+        }
+        CopyApps.Text = apps;
         return true;
+    }
+
+    private void CloseSettings(object sender, RoutedEventArgs e) => Close();
+
+    internal bool TryCloseForLookup()
+    {
+        if (IsActive || IsSheetOpen || !IsVisible) return false;
+        Close();
+        return !IsVisible;
+    }
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        if (!CommitServiceEdits()) e.Cancel = true;
+        if (IsSheetOpen && CopySheetBody.Visibility == Visibility.Visible) CommitCopySettings();
+        base.OnClosing(e);
     }
 }

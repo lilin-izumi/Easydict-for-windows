@@ -26,7 +26,7 @@ internal static class WindowChecks
 
         Theme.Apply("Light");
         var options = new Settings { YoudaoEnabled = live };
-        var panel = new QueryWindow(() => options, () => { }, _ => { }) { Opacity = 0 };
+        var panel = new QueryWindow(() => options, () => { }, _ => { }) { Opacity = 0, IsHitTestVisible = false };
         try
         {
             using var scrollbars = new ScrollbarProbe(panel);
@@ -64,6 +64,9 @@ internal static class WindowChecks
     private static void CheckResultChanges(QueryWindow panel, ScrollbarProbe scrollbars)
     {
         var view = panel.Surface;
+        // As when editing font size in settings, keep the passive window alive
+        // across foreground changes while measuring the result layout.
+        panel.DialogOpen = true;
         panel.ResetResults();
         Pump(70);
         var card = new ResultCard("DeepSeek", "DeepSeek");
@@ -84,7 +87,8 @@ internal static class WindowChecks
         panel.FitHeight(false);
         Settle(panel);
         if (view.ActualHeight <= previous || card.Body.FontSize != 21 || view.Editor.FontSize != 21)
-            throw new Exception("Font size did not update input and results");
+            throw new Exception($"Font resize failed: editor {view.Editor.FontSize}, result {card.Body.FontSize}, " +
+                $"height {previous:F1} -> {view.ActualHeight:F1}, visible {panel.IsVisible}");
         Theme.SetFontSize(0);
         panel.FitHeight(false);
         Settle(panel);
@@ -106,7 +110,9 @@ internal static class WindowChecks
             throw new Exception("Collapsed text left an unnecessary scrollbar");
 
         using var reopened = new ScrollbarProbe(panel);
+        panel.DialogOpen = false;
         panel.DismissPassive();
+        if (panel.IsVisible) throw new Exception("Passive panel did not dismiss after settings closed");
         panel.Open("short");
         Pump(120);
         reopened.AssertNoFlash();
@@ -115,6 +121,7 @@ internal static class WindowChecks
     // Opt in: this briefly requests keyboard focus in the test process.
     public static void Input()
     {
+        PreferencesChecks.Input();
         var panel = new QueryWindow(() => new Settings { YoudaoEnabled = false }, () => { }, _ => { }) { Opacity = 0 };
         using var hotkey = new GlobalHotkeys((_, _) => panel.Open());
         try

@@ -10,6 +10,8 @@ using Microsoft.Win32;
 
 namespace Easydict.Preferences;
 
+public enum SelectionCopyMode { Off, Shortcut, Automatic }
+
 // Windows equivalents of Easydict/Configuration/Defaults and its service preferences.
 public sealed record Settings
 {
@@ -46,7 +48,10 @@ public sealed record Settings
     public bool AutoQueryOcrText { get; init; } = true;
     public bool AutoCopyOcrText { get; init; }
     public string Theme { get; init; } = "System";
+    public string SelectedTab { get; init; } = "general";
     public bool SelectionEnabled { get; init; } = true;
+    public SelectionCopyMode CopyMode { get; init => field = Enum.IsDefined(value) ? value : SelectionCopyMode.Off; }
+    public string AutoCopyApps { get; init; } = "";
     public bool AutoQuerySelectedText { get; init; } = true;
     public bool ClickQuery { get; init; }
     public int MinSelectionLength { get; init => field = Math.Clamp(value, 1, 50); } = 1;
@@ -73,6 +78,18 @@ public sealed record Settings
     public bool HasEnabledService => YoudaoEnabled || BingEnabled || GoogleEnabled || DeepSeekEnabled;
 
     public string[] GetServiceOrder() => ServiceOrder.Split(',');
+
+    // Exact executable names only. A blank list never enables automatic copying.
+    internal static string[] ApplicationNames(string value) =>
+        value.Split([',', '，', ';', '；', '\n', '\r'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
+    internal static bool ValidApplicationName(string name) =>
+        name.Length > 4 && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
+        name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+
+    internal bool AllowsAutoCopy(string name) =>
+        SelectionEnabled && CopyMode == SelectionCopyMode.Automatic && ValidApplicationName(name) &&
+        ApplicationNames(AutoCopyApps).Contains(name, StringComparer.OrdinalIgnoreCase);
 
     public bool IsServiceEnabled(string id) => id switch
     {

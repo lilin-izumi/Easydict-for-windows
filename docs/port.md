@@ -9,7 +9,7 @@
 | Feature/Screenshot/ScreenshotOverlayView.swift、Screenshot+EventMonitor.swift | Capture/RegionCapture.cs | 按物理像素在内存中定格虚拟桌面，框选后只保留独立的裁剪图供识别。Esc、右键、失焦或过小选区取消。不保存图片或上次区域。 |
 | Service/Providers/Apple、Query/BackgroundQuery.swift | Capture/LocalOcr.cs | 用 Windows.Media.Ocr 代替 Apple Vision。使用已安装的中英文识别包，优先中英混排，纯英文优先使用英语结果。仅在本机识别，保留原有换行，识别限时 10 秒。 |
 | Feature/Shortcut/Model/ShortcutManager+Default.swift、Configuration/Defaults/Defaults+Keys.swift | Preferences/Settings.cs、Platform/Hotkey.cs | Option 映射为 Alt。输入翻译、划词翻译、截图翻译、静默截图 OCR 默认分别为 Alt+A、Alt+D、Alt+S、Alt+Shift+S，剪贴板翻译默认留空。读取旧版配置时仅将旧默认值 Ctrl+Alt+T 迁到 Alt+A，且仅在未冲突时启用默认 Alt+D，已有自定义快捷键保留。按退格键清除快捷键。启动时被占用的组合不显示在托盘菜单内，仍可点击菜单项执行。 |
-| App/EasydictApp.swift、View/Menu/MenuItemView.swift、View/Query/Controls/LanguageButton.swift | UI/TrayMenu.xaml、UI/Controls.xaml、App.xaml.cs | 原版使用 macOS 系统菜单。Windows 使用 WPF 自绘托盘菜单与语向菜单，浅深色下均以中性灰高亮，托盘增加自动划词开关。菜单打开时与划词共用 Windows 原始鼠标输入。点击菜单外部即可收起，目标应用仍能收到点击。关闭划词时只在菜单显示期间监听鼠标。剪贴板翻译仅在主动触发时读取内容。优先取文本，没有文本时识别图片。 |
+| App/EasydictApp.swift、View/Menu/MenuItemView.swift、View/Query/Controls/LanguageButton.swift | UI/TrayMenu.xaml、UI/Controls.xaml、App.xaml.cs | 原版使用 macOS 系统菜单。Windows 使用 WPF 自绘托盘菜单与语向菜单，浅深色下均以中性灰高亮，托盘增加自动划词开关。菜单打开时与划词共用 Windows 原始鼠标输入。点击菜单外部即可收起，目标应用仍能收到点击。关闭自动划词时仅在菜单显示或快捷键取词期间监听鼠标，新操作会取消待处理的取词。剪贴板翻译仅在主动触发时读取内容。优先取文本，没有文本时识别图片。 |
 | View/Query/Session/QueryResults.swift、View/Query/QueryViewController.swift | UI/QuerySession.cs、UI/QuerySurface.xaml.cs | 自动查询粘贴文本和自动复制首条译文默认关闭。按服务排列顺序取首行，等待最终成功结果。若查询期间已复制其他内容，跳过本次自动复制。 |
 | View/Query/Window/QueryWindow.swift、QueryWindowManager.swift | UI/QueryWindow.cs、App.xaml.cs | 输入与悬停共用浮窗。悬停查看保留原应用焦点，用户点击后才激活。未固定时点击外部收起。 |
 | View/Query/Window/QueryWindowMetrics.swift、QueryWindowLayout.swift | UI/QueryWindow.cs | Windows 初始宽度 420 DIP，最小宽 360，侧边拖动调宽。输入区至少 65，操作条高 32。合并 80 毫秒内的结果更新，以 180 毫秒的缓出曲线同步调整浮窗高度和位置。WPF 预留移动范围，让面板和阴影一起移动，文字保持原尺寸。首屏定位、拖动或系统关闭动画时直接调整。仅当最终高度受限时显示滚动条。 |
@@ -20,13 +20,18 @@
 | View/Query/Session/QuerySession.swift | UI/QuerySession.cs | 按设置顺序同步发起已启用的服务请求，独立显示、重试和折叠。换词、收起、切换服务或文本预处理时取消旧请求并丢弃迟到的结果。 |
 | Query/String+HandleInputText.swift、Utility/Extensions/String/ | Translation/QueryText.cs、UI/QuerySession.cs | 保留输入框原文本，查询前按设置依次拆分标识符（默认开启，不含 Apple 词典二次校验）、移除代码注释符号（默认开启）及替换换行为空格（默认关闭）。 |
 | View/Appearance/QueryColors.swift、App/Localizable.xcstrings | UI/Theme.cs、Preferences/SettingsWindow.xaml | 采用原版配色和中文术语。按本版范围合并相关设置。 |
-| View/Settings/SettingsView.swift、View/Settings/Tabs/、View/Settings/Service/、View/Settings/Components/SheetChevronRow.swift | Preferences/SettingsWindow.xaml、SettingsControls.xaml、UI/Theme.cs | 按原版顺序保留通用、服务、翻译、划词、截图，沿用原版二级 Sheet 弹窗（检查更新、查询窗口与显示、查询行为与文本处理、图标触发条件，仅点「完成」或按 Esc 关闭）及左右分栏服务页（左侧拖拽排序列表含 `no-key`/`key` 徽标与迷你开关，选中行采用半透明强调色底色；右侧显示选中服务详情）。原版 960 × 720 的内容在 Windows 精简为 720 × 500 DIP。默认仅启用有道，与原版一致；旧版已保存 API Key 时自动迁移开启 DeepSeek；DeepSeek 沿用原版「API Key（带显隐切换）+ 支持的模型 + 获取模型列表（复用 OpenAI 兼容 `/models` 接口）+ 使用模型下拉选择 + 验证」。开关、滑块、输入焦点、列表选中行与「完成」主按钮统一跟随 Windows 强调色，并自动计算深浅色可读对比度。外观在设置窗口内预览，点完成后再应用。 |
+| View/Settings/SettingsView.swift、View/Settings/Tabs/、View/Settings/Service/、View/Settings/Components/SheetChevronRow.swift | Preferences/SettingsWindow.xaml、SettingsControls.xaml、UI/Theme.cs | 按原版顺序保留通用、服务、翻译、划词、截图，沿用原版二级 Sheet 弹窗（检查更新、查询窗口与显示、查询行为与文本处理、图标触发条件，仅点「完成」或按 Esc 关闭）及左右分栏服务页（左侧拖拽排序列表含 `no-key`/`key` 徽标与迷你开关，选中行采用半透明强调色底色；右侧显示选中服务详情）。原版 960 × 720 的内容在 Windows 精简为 720 × 500 DIP。默认仅启用有道，与原版一致；旧版已保存 API Key 时自动迁移开启 DeepSeek；DeepSeek 沿用原版「API Key（带显隐切换）+ 支持的模型 + 获取模型列表（复用 OpenAI 兼容 `/models` 接口）+ 使用模型下拉选择 + 验证」。开关、滑块、输入焦点、列表选中行与「完成」主按钮统一跟随 Windows 强调色，并自动计算深浅色可读对比度。 |
+| View/Settings/SettingsView.swift、View/Settings/Tabs/GeneralTab.swift、Feature/Shortcut/View/KeyHolderWrapper.swift | Preferences/Settings.cs、Preferences/SettingsWindow.xaml.cs、Platform/Hotkey.cs、App.xaml.cs | 设置随修改生效，主窗口直接关闭并记住上次的标签页。普通弹窗的「完成」和 Esc 只关闭弹窗。「获取模型列表」点「确定」才应用勾选。Windows 在文本框结束编辑时保存 API Key、手动模型列表和应用名单，关窗前处理最后一次编辑。保留至少一个已启用的服务。快捷键冲突或系统设置写入失败时保留原值，在对应控件附近提示。 |
+| View/Query/Window/QueryWindowManager.swift | App.xaml.cs、Preferences/SettingsWindow.xaml.cs | 设置窗口在后台时，从其他应用触发快捷键或确认划词会收起设置窗口。显示划词图标时不关闭设置，悬停查询保留原应用焦点。设置窗口获得焦点时只录入快捷键，二级弹窗打开期间暂停查询。 |
+| View/Settings/Sheets/RemoteModelsSheet.swift、View/Settings/Components/SheetChevronRow.swift | Preferences/SettingsWindow.xaml | Windows 共用一个弹窗容器，按原版区分两种布局。「获取模型列表」用留白隔开标题、列表和「取消 / 确定」，保留模型行间的细线。常规设置弹窗在标题下方和「完成」上方显示分割线。 |
+| View/Settings/Service/ModelSettings.swift、Service/Streaming/StreamService+Configuration.swift | Preferences/SettingsWindow.xaml.cs、Translation/DeepSeek.cs | 确认后保留远端列表之外的手动模型。移除当前模型时改选第一项，全部清空时保留空列表。Windows 此时仍可获取模型列表，验证按钮禁用，翻译在本地提示选择模型。 |
 | View/Settings/Tabs/GeneralTab.swift、Configuration/AppConfiguration.swift | UI/Theme.cs、UI/QueryWindow.cs | 查询内容使用 100% 到 140% 的五档字号。设置页仅在轨道内标出中间三档，当前档由滑块标示，支持点击、拖动或在查询窗口用 Ctrl 加减号调节。识别语言和固定图钉保留原作 #007AFF。 |
 | View/Query/Text/QueryMenuTextView.swift、QueryEditor.swift、ResultTextLabel.swift、Feature/Markdown/TranslationResultLabel.swift | UI/Controls.xaml、UI/QuerySurface.xaml、UI/Theme.cs | 原版默认字号 14 pt，额外行距 4 pt。Windows 沿用 Segoe UI 和微软雅黑 UI，输入、提示和译文默认字号 15 DIP、行高 22 DIP。提示按快捷键换行，输入首字时保持高度。WPF 纯文本框保留原始换行，未额外模拟 AppKit 的 0.2 pt 字距和相邻非空段落的段前距。 |
 | View/Query/Results/ResultContentView.swift、WordEntryView.swift、ResultHeaderView.swift | UI/ResultCard.xaml、UI/Theme.cs | 词头默认 24 DIP 半粗，音标 13 DIP，均随正文和行高同步缩放，服务名保持 13 DIP。英美音标可在同一行显示，宽度不足时按组换行。 |
-| View/Settings/Tabs/SelectionTab.swift、Feature/Selection/PopButtonController.swift、View/Window/PopButtonWindow.swift | Selection/SelectionMonitor.cs、Selection/SelectionIcon.cs、Selection/SelectionReader.cs | 支持「划词后自动查询」（默认开启）和「点击图标后才查询」（默认关闭，开启后悬停不触发）。「划词翻译」快捷键通过 Windows UI Automation 读取当前焦点选区，不模拟复制。按可见字符计数，空选区总是跳过，最小长度取 1–50。按本地语向推断排除简体中文或英语，纯数字等无中英文特征的内容归入英语。此筛选仅影响自动划词。 |
+| View/Settings/Tabs/SelectionTab.swift、Feature/Selection/PopButtonController.swift、View/Window/PopButtonWindow.swift | Selection/SelectionMonitor.cs、Selection/SelectionIcon.cs、Selection/SelectionReader.cs | 支持「划词后自动查询」（默认开启）和「点击图标后才查询」（默认关闭，开启后悬停不触发）。「划词翻译」快捷键优先读取当前焦点选区。按可见字符计数，空选区总是跳过，最小长度取 1–50。按本地语向推断排除简体中文或英语，纯数字等无中英文特征的内容归入英语。此筛选仅影响自动划词。 |
 | View/Window/PopButtonWindow.swift、Feature/Selection/EventMonitor.swift | Selection/MouseInput.cs、Selection/SelectionMonitor.cs、Selection/SelectionIcon.cs | 不抢焦点的 23 × 23 DIP 角标，右移 18、下移 12。拖选时滚动保留按下状态，松手后在原窗口内按松手位置重新定位。指针移入预定位置时让角标避开指针。显示后开始计时，悬停或点击时复核同一位置的选区，文本一致才查询。Windows 在处理原始鼠标按下消息时用 `WindowFromPoint` 判断是否点中角标，避免同一次点击又被当成外部点击收起浮窗。 |
-| Feature/Selection/SelectionWorkflow.swift、AutoSelection.swift、EventMonitor.swift | Selection/SelectionReader.cs | 自动划词只读 Windows UI Automation 公开选区，不模拟复制、不读剪贴板或整篇文档。命中控件无选区时继续检查上层文本容器，最后检查同窗口内覆盖该位置的焦点控件。拖选松手约 40、100、200 毫秒尝试读取，连击首次等待 150 毫秒。成功即止，共用 1.5 秒时限。换窗、新操作、密码框和超长选区会中止读取。 |
+| Feature/Selection/SelectionWorkflow.swift、AutoSelection.swift、EventMonitor.swift | Selection/SelectionReader.cs、SelectionSignal.cs、SelectionWorkflow.cs | 先用 Windows UI Automation 读取公开选区，不请求整篇文档。拖选和 Shift 点击扩选在松手约 40、100、200、440 毫秒读取，连击首次等待 150 毫秒。读取失败后短暂监听来源窗口的 TextSelectionChanged 事件，最多提前加读一次。悬停或点击复核在 0、45、120 毫秒读取。每次取词的 UIA 阶段限时 1.5 秒，成功即止。按下点、松手点及焦点控件均可沿父级找文本容器，提供选区矩形时检查是否靠近手势位置。换窗、新操作、密码框和超长选区会中止读取。 |
+| Feature/Selection/SelectionCopy.swift、AppContextProvider.swift、AppTriggerStore.swift、View/Settings/Tabs/SelectionTab.swift | Selection/SelectionCopy.cs、SelectionClipboard.cs、Preferences/SettingsWindow.xaml | 「划词 → 高级 → 强制取词」沿用上游的简短剪贴板提示。Windows 默认关闭，支持「仅快捷键」和「快捷键和指定应用」。指定应用按可执行文件名精确匹配，忽略大小写。诊断仅用于调试输出，不保存或在设置页显示上次取词结果。 |
 | Utility/Extensions/String/String+Convenience.swift、Feature/Selection/EventMonitor.swift | Selection/SelectionReader.cs | 同一次 GetSelection 返回的多个范围按文档顺序合并。相邻范围直接接合，分离的范围用换行隔开，跳过未选内容，拒绝重叠范围。合计上限为 16,384 个 UTF-16 单元。沿用上游的 U+FFFC 对象占位符清理，保留内部换行和零宽连接符。 |
 | Query/Language/TranslationLanguage.swift | UI/QuerySurface.xaml.cs | 仅实现中英双向，按字符比例推断，混合文本可手动纠正。 |
 | Service/Providers/Youdao | Translation/Youdao.cs | 短词先查有道线上词典，未命中或长句使用有道移动网页表单，按段分批。没有复用上游凭据。 |
@@ -34,13 +39,21 @@
 | Service/Providers/Google | Translation/Google.cs | 使用公开 `translate.googleapis.com` `gtx` 接口翻译，短词附带词性释义，按 UTF-8 字节分段，默认关闭。 |
 | Service/Providers/DeepSeek、Service/Streaming/Prompt/StreamService+Prompt.swift | Translation/DeepSeek.cs | 仅调用 DeepSeek 官方接口，按 80 ms 节流展示流式译文，支持独立开关与在线验证。 |
 
+## Windows 强制取词
+
+上游根据 AX 错误和应用标识选择强制取词。Windows 在每次探测都没有 TextPattern 时才允许复制。空选区、无效范围、权限错误和超时均不会触发复制。优先使用 Win32 菜单中已启用且标有 Ctrl+C 的中英文「复制」命令，找不到时才尝试模拟 Ctrl+C。复制前复核前台窗口、焦点、密码属性、按键状态和常见控制台窗口类。终端和集成终端仍可能将 Ctrl+C 解释为中断，避免在这些区域启用强制取词。
+
+每次只容许一个复制操作。剪贴板为空或仅有可备份的纯文本（上限 2 MiB）时才继续，备份只保存在内存中。发送后等待最多 350 毫秒，检查剪贴板序列号和所有者。部分 Win32 应用没有设置剪贴板所有者，此时仅接受原窗口和操作仍然有效的写入。检测到并发修改时放弃取词及恢复，保留新内容。剪贴板历史、同步软件、匿名写入和迟到的复制可能影响恢复，无法保证系统范围内无痕。
+
+只有首次通过复制取词的图标，才可在悬停或点击复核时再次尝试复制。复核文本相同且来源窗口仍在前台才打开浮窗。图标不激活窗口，显示前不调用翻译服务。
+
 ## Windows 更新与打包
 
 安装器默认写入当前用户的 `%LOCALAPPDATA%\Easydict.Windows`。便携版要完整解压到可写目录，运行根目录的 `Easydict-for-windows.exe`。更新会替换 `current` 目录。两种版本均沿用 `%LOCALAPPDATA%\Easydict-for-windows` 保存的设置和当前用户的 DPAPI 加密数据。卸载时只清理指向自身的开机启动项。
 
 打包版本默认开启「自动检查应用更新」。启动至少 30 秒后按上次检查时间调度，每 24 小时检查一次。快捷输入、划词、打开菜单和翻译均不触发更新请求。后台仅检查版本，检查失败不弹窗。手动检查不受时间间隔限制，索引请求限时 10 秒。源码构建可手动检查并前往发布页下载。
 
-应用读取本仓库 `releases/latest/download/releases.win.json`，只接受 `Easydict.Windows` 的单个正式版完整包。用户点「下载更新」后按 `v版本号` 下载对应附件并校验大小和 SHA-256。用户点「安装并重启」时先保存设置，再由 Velopack 等待应用退出并更新。普通启动不自动安装待处理的包。
+应用读取本仓库 `releases/latest/download/releases.win.json`，只接受 `Easydict.Windows` 的单个正式版完整包。用户点「下载更新」后按 `v版本号` 下载对应附件并校验大小和 SHA-256。用户点「安装并重启」后，Velopack 等待应用退出并更新。普通启动不自动安装待处理的包。
 
 ### 用 Codex 准备版本和更新说明
 
@@ -100,13 +113,13 @@ Release-Note: 修复了窄窗口下音标与英美发音标记分行显示的问
 
 ## 验证
 
-默认的 `dotnet run -c Release --project tests` 离线检查位置、选区、词典数据、流式分片、断流、设置加密、托盘菜单、设置页和界面布局。选区测试使用隐藏的 WPF 测试控件，覆盖跨段富文本、多范围、重试与超时。剪贴板测试使用内存样例，不读取或写入系统剪贴板。可在命令末尾加 `--` 和以下选项。运行 `--background` 前应先退出已启动的副本，以免触发单实例唤起。
+默认的 `dotnet run -c Release --project tests` 离线检查位置、选区、词典数据、流式分片、断流、设置加密、托盘菜单、设置页和界面布局。选区测试使用隐藏的 WPF 测试控件，覆盖跨段富文本、多范围、重试与超时。剪贴板测试使用 Win32 内存样例和模拟剪贴板，覆盖格式限制、并发写入、取消与恢复，不读取或写入系统剪贴板。可在命令末尾加 `--` 和以下选项。运行 `--background` 前应先退出已启动的副本，以免触发单实例唤起。
 
 | 选项 | 作用 |
 | --- | --- |
 | `--render` | 用固定样例渲染深浅色、窄窗口、多服务卡片、托盘和语向菜单、五个设置页到 artifacts/ |
 | `--release 目录` | 离线核对四个附件、下载链接、便携版目录和安装器内嵌更新包，通过本地源模拟从旧版本检查与下载。不执行安装器。 |
-| `--window` | 用模拟鼠标报文和固定文本检查滚动划词、角标不激活、悬停复核、点击角标打开浮窗、再次点击外部收起和失焦取消。在真实 WPF 窗口逐帧检查展开、流式追加、长文滚动、折叠和中断重开，验证焦点及设置页 |
+| `--window` | 在隐藏文本框检查真实 UIA 选区变化事件。用模拟鼠标报文和固定文本检查滚动划词、Shift 扩选、角标不激活、悬停复核、点击角标打开浮窗、再次点击外部收起和失焦取消。在真实 WPF 窗口逐帧检查展开、流式追加、长文滚动、折叠和中断重开，验证焦点及设置页 |
 | `--input` | 短暂获取焦点，验证托盘菜单外部点击、重复打开、失焦、热键注册、重新绑定、输入、Enter 呈现及 Esc 收起 |
 | `--background` | 验证后台启动与关闭。临时创建托盘图标并注册系统事件 |
 | `--ocr` | 用内存中绘制的中英文样图测试本机已安装的 Windows OCR 引擎，不访问真实桌面 |

@@ -17,29 +17,17 @@
         <Border Margin="16" CornerRadius="15" BorderThickness="1" BorderBrush="{DynamicResource Edge}"
                 Background="{DynamicResource Panel}">
             <Grid>
-                <DockPanel>
+                <DockPanel x:Name="MainSettings">
                     <Grid Height="34" Background="Transparent" DockPanel.Dock="Top" MouseLeftButtonDown="MoveWindow">
-                        <TextBlock Text="{Binding SelectedItem.Header, ElementName=Tabs}" FontWeight="SemiBold"
-                                   VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>
-                        <Button Width="25" Height="24" HorizontalAlignment="Right" Margin="0,0,9,0" Background="Transparent"
-                                IsTabStop="False" IsCancel="True" ToolTip="关闭" AutomationProperties.Name="关闭">
+                        <Button x:Name="CloseButton" Width="25" Height="24" HorizontalAlignment="Right" Margin="0,0,9,0"
+                                Background="Transparent" Focusable="False" Click="CloseSettings" ToolTip="关闭" AutomationProperties.Name="关闭">
                             <Path StrokeThickness="1.45" Stroke="{DynamicResource Faint}" Data="M1 1 L10 10 M1 10 L10 1"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                         </Button>
                     </Grid>
-                    <Border DockPanel.Dock="Bottom" Padding="20,12,20,14" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Hairline}">
-                        <DockPanel>
-                            <Button x:Name="Done" DockPanel.Dock="Right" Content="完成" IsDefault="True" Margin="9,0,0,0"
-                                    Click="Save" Background="{DynamicResource Accent}" Foreground="{DynamicResource AccentForeground}"/>
-                            <Button DockPanel.Dock="Right" Content="取消" IsCancel="True"/>
-                            <TextBlock x:Name="Error" Foreground="{DynamicResource ErrorText}" TextWrapping="Wrap"
-                                       VerticalAlignment="Center" Margin="0,0,10,0" AutomationProperties.LiveSetting="Assertive"/>
-                        </DockPanel>
-                    </Border>
-
-                    <TabControl x:Name="Tabs" SelectionChanged="PageChanged">
+                    <TabControl x:Name="Tabs" SelectedValuePath="Uid">
                         <!-- GeneralTab.swift -->
-                        <TabItem Header="通用" Tag="M10 1.5 H14 L14.6 4 L15.8 4.5 L18 3.1 L20.9 6 L19.5 8.2 L20 9.4 L22.5 10 V14 L20 14.6 L19.5 15.8 L20.9 18 L18 20.9 L15.8 19.5 L14.6 20 L14 22.5 H10 L9.4 20 L8.2 19.5 L6 20.9 L3.1 18 L4.5 15.8 L4 14.6 L1.5 14 V10 L4 9.4 L4.5 8.2 L3.1 6 L6 3.1 L8.2 4.5 L9.4 4 Z M16 12 A4 4 0 1 1 8 12 A4 4 0 1 1 16 12 Z">
+                        <TabItem Uid="general" Header="通用" Tag="M10 1.5 H14 L14.6 4 L15.8 4.5 L18 3.1 L20.9 6 L19.5 8.2 L20 9.4 L22.5 10 V14 L20 14.6 L19.5 15.8 L20.9 18 L18 20.9 L15.8 19.5 L14.6 20 L14 22.5 H10 L9.4 20 L8.2 19.5 L6 20.9 L3.1 18 L4.5 15.8 L4 14.6 L1.5 14 V10 L4 9.4 L4.5 8.2 L3.1 6 L6 3.1 L8.2 4.5 L9.4 4 Z M16 12 A4 4 0 1 1 8 12 A4 4 0 1 1 16 12 Z">
                             <StackPanel Style="{StaticResource FormPage}">
                                 <TextBlock Style="{StaticResource Section}" Text="应用设置"/>
                                 <Border Style="{StaticResource Group}">
@@ -74,6 +62,7 @@
                                         <CheckBox x:Name="Startup" Content="开机自启动" MinHeight="40"/>
                                     </StackPanel>
                                 </Border>
+                                <TextBlock x:Name="GeneralError" Style="{StaticResource SettingError}"/>
 
                                 <TextBlock Style="{StaticResource Section}" Text="其他" Margin="3,16,0,7"/>
                                 <Border Style="{StaticResource Group}">
@@ -90,7 +79,7 @@
                         </TabItem>
 
                         <!-- ServiceTab.swift + ServiceDetailView.swift -->
-                        <TabItem Header="服务" Tag="M2 8 Q2 6 4 6 H20 Q22 6 22 8 V18 Q22 20 20 20 H4 Q2 20 2 18 Z M8 6 V4 Q8 3 9 3 H15 Q16 3 16 4 V6 M2 11 Q12 15 22 11 M12 12 V15">
+                        <TabItem Uid="service" Header="服务" Tag="M2 8 Q2 6 4 6 H20 Q22 6 22 8 V18 Q22 20 20 20 H4 Q2 20 2 18 Z M8 6 V4 Q8 3 9 3 H15 Q16 3 16 4 V6 M2 11 Q12 15 22 11 M12 12 V15">
                             <Grid Margin="28,18,24,18" MinHeight="304">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="264"/>
@@ -107,6 +96,8 @@
                                                     PreviewMouseMove="ServiceListMouseMove"
                                                     PreviewMouseLeftButtonUp="ServiceListMouseUp"
                                                     LostMouseCapture="ServiceListLostCapture"/>
+                                        <TextBlock x:Name="ServiceError" Style="{StaticResource SettingError}"
+                                                   VerticalAlignment="Bottom" Margin="14,0,14,12"/>
                                         <Canvas x:Name="ServiceDragOverlay" IsHitTestVisible="False">
                                             <Border x:Name="ServiceDropLine" Height="2" CornerRadius="1"
                                                     Background="{DynamicResource Accent}" Visibility="Collapsed"/>
@@ -140,7 +131,7 @@
                                                                      AutomationProperties.Name="DeepSeek API Key"/>
                                                         <TextBox x:Name="SecretVisible" Style="{StaticResource BorderlessField}"
                                                                  TextAlignment="Right" CaretBrush="{DynamicResource Accent}"
-                                                                 TextChanged="VisibleKeyChanged" Visibility="Collapsed"
+                                                                 TextChanged="KeyChanged" Visibility="Collapsed"
                                                                  AutomationProperties.Name="DeepSeek API Key"/>
                                                         <TextBlock x:Name="Placeholder" Text="DeepSeek API Key" Margin="0,0,3,0"
                                                                    HorizontalAlignment="Right" VerticalAlignment="Center"
@@ -178,13 +169,14 @@
                                             <TextBlock x:Name="ValidateStatus" FontSize="12" VerticalAlignment="Center"
                                                        TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
                                         </DockPanel>
+                                        <TextBlock x:Name="DeepSeekError" Style="{StaticResource SettingError}"/>
                                     </StackPanel>
                                 </Grid>
                             </Grid>
                         </TabItem>
 
                         <!-- TranslationTab.swift -->
-                        <TabItem Header="翻译" Tag="M2 6 H14 M8 3 V6 M12 6 Q10 14 2 17 M5 9 Q7 13 11 15 M12 21 L17 8 L22 21 M14 17 H20">
+                        <TabItem Uid="translation" Header="翻译" Tag="M2 6 H14 M8 3 V6 M12 6 Q10 14 2 17 M5 9 Q7 13 11 15 M12 21 L17 8 L22 21 M14 17 H20">
                             <StackPanel Style="{StaticResource FormPage}">
                                 <TextBlock Style="{StaticResource Section}" Text="快捷键"/>
                                 <Border Style="{StaticResource Group}">
@@ -208,6 +200,7 @@
                                         </DockPanel>
                                     </StackPanel>
                                 </Border>
+                                <TextBlock x:Name="ShortcutError" Style="{StaticResource SettingError}"/>
 
                                 <TextBlock Style="{StaticResource Section}" Text="高级" Margin="3,16,0,7"/>
                                 <Border Style="{StaticResource Group}">
@@ -231,7 +224,7 @@
                         </TabItem>
 
                         <!-- SelectionTab.swift -->
-                        <TabItem Header="划词" Tag="M5 15 L15.5 4.5 Q17 3 18.5 4.5 L20.5 6.5 Q22 8 20.5 9.5 L10 20 Z M8 12 L13 17 M6 16 L3 20 L7 20 L9 19 M2 22 H13">
+                        <TabItem Uid="selection" Header="划词" Tag="M5 15 L15.5 4.5 Q17 3 18.5 4.5 L20.5 6.5 Q22 8 20.5 9.5 L10 20 Z M8 12 L13 17 M6 16 L3 20 L7 20 L9 19 M2 22 H13">
                             <StackPanel Style="{StaticResource FormPage}">
                                 <TextBlock Style="{StaticResource Section}" Text="鼠标划词查询"/>
                                 <Border Style="{StaticResource Group}">
@@ -259,11 +252,19 @@
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>
+                                <TextBlock x:Name="SelectionError" Style="{StaticResource SettingError}"/>
+                                <TextBlock Style="{StaticResource Section}" Text="高级" Margin="3,16,0,7"/>
+                                <Border Style="{StaticResource Group}">
+                                    <Button x:Name="OpenCopyRow" Style="{StaticResource ChevronRow}" Click="OpenCopySheetClick"
+                                            AutomationProperties.Name="强制取词">
+                                        <TextBlock Text="强制取词" VerticalAlignment="Center"/>
+                                    </Button>
+                                </Border>
                             </StackPanel>
                         </TabItem>
 
                         <!-- ScreenshotTab.swift -->
-                        <TabItem Header="截图" Tag="M2 8 V5 Q2 2 5 2 H8 M16 2 H19 Q22 2 22 5 V8 M22 16 V19 Q22 22 19 22 H16 M8 22 H5 Q2 22 2 19 V16 M6 12 A6 6 0 1 0 18 12 A6 6 0 1 0 6 12 M12 10 V14 M10 12 H14">
+                        <TabItem Uid="screenshot" Header="截图" Tag="M2 8 V5 Q2 2 5 2 H8 M16 2 H19 Q22 2 22 5 V8 M22 16 V19 Q22 22 19 22 H16 M8 22 H5 Q2 22 2 19 V16 M6 12 A6 6 0 1 0 18 12 A6 6 0 1 0 6 12 M12 10 V14 M10 12 H14">
                             <StackPanel Style="{StaticResource FormPage}">
                                 <TextBlock Style="{StaticResource Section}" Text="快捷键"/>
                                 <Border Style="{StaticResource Group}">
@@ -281,6 +282,7 @@
                                         </DockPanel>
                                     </StackPanel>
                                 </Border>
+                                <TextBlock x:Name="ScreenshotError" Style="{StaticResource SettingError}"/>
                                 <TextBlock Style="{StaticResource Section}" Text="OCR 设置" Margin="3,16,0,7"/>
                                 <Border Style="{StaticResource Group}">
                                     <StackPanel>
@@ -289,6 +291,7 @@
                                         <CheckBox x:Name="CopyOcr" Content="自动复制识别出的文字"/>
                                     </StackPanel>
                                 </Border>
+                                <TextBlock x:Name="OcrError" Style="{StaticResource SettingError}"/>
                                 <TextBlock Style="{StaticResource Note}" Margin="3,8,0,0"
                                            Text="使用 Windows OCR 在本机识别文字。静默截图 OCR 只复制文字。"/>
                             </StackPanel>
@@ -296,8 +299,8 @@
                     </TabControl>
                 </DockPanel>
 
-                <!-- ModalSheetContainer equivalent (SheetChevronRow.swift) -->
-                <Grid x:Name="SheetOverlay" Visibility="Collapsed">
+                <!-- ModalSheetContainer uses dividers. RemoteModelsSheet.swift uses spacing only. -->
+                <Grid x:Name="SheetOverlay" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
                     <Border CornerRadius="14" Background="{DynamicResource SheetBackdrop}"/>
                     <Border x:Name="SheetCard" Width="500" MaxHeight="456" VerticalAlignment="Center" HorizontalAlignment="Center"
                             CornerRadius="12" BorderThickness="1" BorderBrush="{DynamicResource Edge}"
@@ -306,21 +309,32 @@
                             <DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity=".28"/>
                         </Border.Effect>
                         <DockPanel>
-                            <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Hairline}"
-                                    Padding="20,12">
+                            <DockPanel.Resources>
+                                <Style x:Key="SheetBar" TargetType="Border">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource Hairline}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Visibility, ElementName=RemoteModelsSheetBody}" Value="Visible">
+                                            <Setter Property="BorderBrush" Value="{x:Null}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DockPanel.Resources>
+                            <Border x:Name="SheetHeader" DockPanel.Dock="Top" Style="{StaticResource SheetBar}"
+                                    BorderThickness="0,0,0,1" Padding="20,12">
                                 <TextBlock x:Name="SheetTitle" FontSize="14" FontWeight="SemiBold"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
-                            <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Hairline}"
-                                    Padding="20,11">
+                            <Border x:Name="SheetFooter" DockPanel.Dock="Bottom" Style="{StaticResource SheetBar}"
+                                    BorderThickness="0,1,0,0" Padding="20,11">
                                 <DockPanel>
-                                    <Button x:Name="SheetDone" DockPanel.Dock="Right" Content="完成" Click="CloseSheetClick"
+                                    <Button x:Name="SheetDone" DockPanel.Dock="Right" Content="完成" Click="CloseSheetClick" IsDefault="True"
                                             Background="{DynamicResource Accent}" Foreground="{DynamicResource AccentForeground}"/>
                                     <Button x:Name="SheetCancel" DockPanel.Dock="Right" Content="取消" Click="CancelSheetClick"
                                             Margin="0,0,9,0" Visibility="Collapsed"/>
                                     <Border/>
                                 </DockPanel>
                             </Border>
+                            <TextBlock x:Name="SheetError" Style="{StaticResource SettingError}" DockPanel.Dock="Bottom" Margin="20,0,20,12"/>
                             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                           Focusable="False" PanningMode="VerticalOnly">
                                 <Grid Margin="20,16">
@@ -382,6 +396,46 @@
                                                 <CheckBox x:Name="SplitWords" Content="将标识符拆分为单词（key_value → key value）"/>
                                             </StackPanel>
                                         </Border>
+                                    </StackPanel>
+
+                                    <StackPanel x:Name="CopySheetBody" Visibility="Collapsed">
+                                        <Border Style="{StaticResource Group}">
+                                            <StackPanel>
+                                                <DockPanel Style="{StaticResource Row}">
+                                                    <ComboBox x:Name="CopyMode" DockPanel.Dock="Right" Style="{StaticResource PickerField}"
+                                                              AutomationProperties.Name="强制取词">
+                                                        <ComboBoxItem Content="关闭"/>
+                                                        <ComboBoxItem Content="仅快捷键"/>
+                                                        <ComboBoxItem Content="快捷键和指定应用"/>
+                                                    </ComboBox>
+                                                    <TextBlock Text="强制取词" VerticalAlignment="Center"/>
+                                                </DockPanel>
+                                                <StackPanel x:Name="CopyAppsRow">
+                                                    <StackPanel.Style>
+                                                        <Style TargetType="StackPanel">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding SelectedIndex, ElementName=CopyMode}" Value="2">
+                                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </StackPanel.Style>
+                                                    <Separator/>
+                                                    <DockPanel Style="{StaticResource Row}">
+                                                        <TextBlock Text="指定应用" VerticalAlignment="Center" Margin="0,0,20,0"/>
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource InlineButton}"
+                                                                Click="ChooseCopyApps" Content="添加…" Margin="8,0,0,0"/>
+                                                        <TextBox x:Name="CopyApps" Style="{StaticResource Field}" Width="Auto"
+                                                                 AutomationProperties.Name="应用程序文件名" VerticalAlignment="Center"/>
+                                                    </DockPanel>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+                                        <TextBlock Style="{StaticResource Note}" Margin="3,7,0,0"
+                                                   Text="注意，这可能会影响剪贴板内容"/>
+                                        <TextBlock x:Name="CopyError" Visibility="Collapsed" Foreground="{DynamicResource ErrorText}"
+                                                   Text="请输入应用文件名（含 .exe），多个用逗号分隔" Margin="3,7,0,0"/>
                                     </StackPanel>
 
                                     <!-- IconTriggerConditionSheet (SelectionTab.swift) -->
