@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
+using Easydict.Translation;
 
 namespace Easydict.UI;
 
@@ -32,15 +33,29 @@ public partial class ResultCard : UserControl
                           bool loading = false, bool error = false)
     {
         Word.Text = word;
-        Phonetic.Text = phonetic;
         Word.Visibility = string.IsNullOrEmpty(word) ? Visibility.Collapsed : Visibility.Visible;
-        Phonetic.Visibility = string.IsNullOrEmpty(phonetic) ? Visibility.Collapsed : Visibility.Visible;
+        SetPronunciations(phonetic);
         Body.Text = text;
         Body.SetResourceReference(ForegroundProperty, error ? "Faint" : "Ink");
         Busy.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
         RetryButton.Visibility = error ? Visibility.Visible : Visibility.Collapsed;
         Tools.Visibility = error ? Visibility.Collapsed : Visibility.Visible;
         UpdateLayoutState();
+    }
+
+    // WordEntryView keeps the regional label and pronunciation together.
+    private void SetPronunciations(string? phonetic)
+    {
+        if (Pronunciations.Children.Count != 0) Pronunciations.Children.Clear();
+        if (!string.IsNullOrEmpty(phonetic))
+        {
+            foreach (var value in phonetic.Split(TranslationResult.PhoneticSeparator, StringSplitOptions.RemoveEmptyEntries))
+                Pronunciations.Children.Add(new TextBlock
+                {
+                    Text = value, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 12, 0)
+                });
+        }
+        Pronunciations.Visibility = Pronunciations.Children.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void UpdateLayoutState()

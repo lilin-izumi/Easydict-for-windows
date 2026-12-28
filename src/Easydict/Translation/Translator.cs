@@ -8,7 +8,10 @@ using System.Threading.Tasks;
 
 namespace Easydict.Translation;
 
-public sealed record TranslationResult(string Text, string? Phonetic = null, string? Headword = null);
+public sealed record TranslationResult(string Text, string? Phonetic = null, string? Headword = null)
+{
+    internal const string PhoneticSeparator = "    ";
+}
 
 public static partial class Translator
 {

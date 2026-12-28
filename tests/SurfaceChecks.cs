@@ -65,7 +65,8 @@ internal static class SurfaceChecks
                 Measure(view, 360);
                 double scale = 1 + step * .1;
                 if (view.Editor.FontSize != 15 * scale || card.Body.FontSize != view.Editor.FontSize ||
-                    card.Word.FontSize != 24 * scale || card.Phonetic.FontSize != 13 * scale || card.Title.FontSize != 13)
+                    card.Word.FontSize != 24 * scale || ((TextBlock)card.Pronunciations.Children[0]).FontSize != 13 * scale ||
+                    card.Title.FontSize != 13)
                     throw new Exception($"Unexpected query text sizes at step {step}");
 
                 var editor = view.Editor;
@@ -86,6 +87,21 @@ internal static class SurfaceChecks
                 view.Editor.Text = "i";
                 if (Math.Abs(Measure(view, 360) - empty) > 1)
                     throw new Exception("First keystroke changed the height of the editor");
+
+                view.Cards.Children.Add(card);
+                card.Display("adj. 跨学科的", "interdisciplinary", "英 /ˌɪntədɪsəˈplɪnəri/    美 /ˌɪntərˈdɪsəpləneri/");
+                Measure(view, 360);
+                var group = card.Pronunciations;
+                if (group.Children.Count != 2 || group.Children[1].TranslatePoint(new Point(), group).Y < 1)
+                    throw new Exception("Pronunciations should wrap as separate groups");
+                foreach (TextBlock item in group.Children)
+                    if (item.ActualHeight > 1.6 * item.FontSize)
+                        throw new Exception("Split pronunciation in a narrow window");
+                card.Display("请求超时，请重试", error: true);
+                Measure(view, 360);
+                if (group.Visibility != Visibility.Collapsed || card.Word.Visibility != Visibility.Collapsed ||
+                    card.Body.ExtentHeight > card.Body.ViewportHeight + 1)
+                    throw new Exception("Stale word metadata or clipped error text");
             }
         }
         finally

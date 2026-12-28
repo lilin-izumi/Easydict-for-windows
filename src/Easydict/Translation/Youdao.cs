@@ -111,7 +111,7 @@ public static partial class Translator
             if (word["usphone"]?.ToString() is { Length: > 0 } us) phonetics.Add($"美 /{us}/");
         }
         return new TranslationResult(string.Join("\n", lines),
-            phonetics.Count == 0 ? null : string.Join("    ", phonetics), text);
+            phonetics.Count == 0 ? null : string.Join(TranslationResult.PhoneticSeparator, phonetics), text);
     }
 
     // The mobile form silently cuts off long input. Stay within 600 UTF-8 bytes,
