@@ -2,6 +2,7 @@
 // Feature/Selection/{AutoSelection,EventMonitor,PopButtonController}.swift
 // View/Query/Window/QuerySelection.swift
 using System;
+using System.Diagnostics;
 using System.Globalization;
 using System.Threading.Tasks;
 using System.Windows;
@@ -16,17 +17,21 @@ public sealed class SelectionMonitor : IDisposable
     private readonly Action<string> _onQuery;
     private readonly Func<Settings>? _getSettings;
     internal event Action? ExternalPressed;
+    internal Func<Point, nint> WindowAt { get; init; } = MouseInput.ExternalWindowAt;
+    internal Func<nint> Foreground { get; init; } = static () => MouseInput.Foreground;
+    internal Func<Point> Cursor { get; init; } = static () => MouseInput.Cursor;
+    internal Func<nint, Point, int, Func<bool>, Task<string?>> Read { get; init; } = SelectionReader.ReadAsync;
     private readonly MouseInput _mouse;
     private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private SelectionIcon? _icon;
     private Press? _press;
     private Press? _previousClick;
     private Candidate? _candidate;
-    private int _revision;
+    private volatile int _revision;
     private bool _disposed;
 
-    private sealed record Press(nint Window, Point Origin, long Time, bool Repeated);
-    private sealed record Candidate(Press Press, string Text, Rect Frame, double Scale);
+    private sealed record Press(nint Window, Point Origin, long Time, bool Repeated, bool Scrolled = false);
+    private sealed record Candidate(nint Window, Point Anchor, string Text, Rect Frame, double Scale, long ShownAt);
 
     public SelectionMonitor(Action<string> onQuery, Func<Settings>? getSettings = null)
     {
@@ -39,11 +44,17 @@ public sealed class SelectionMonitor : IDisposable
     private void HandleButton(MouseInput.Button button, Point point, long time)
     {
         if (_disposed) return;
+        if (button == MouseInput.Button.Wheel && _press is { } held)
+        {
+            // Scrolling can move the selection even when the pointer stays still.
+            if (!held.Scrolled) _press = held with { Scrolled = true };
+            return;
+        }
         if (button == MouseInput.Button.Up)
         {
             if (_press is not { } press) return;
             _press = null;
-            var dragged = SelectionRules.Dragged(press.Origin, point, MouseInput.ScaleAt(point));
+            var dragged = press.Scrolled || SelectionRules.Dragged(press.Origin, point, MouseInput.ScaleAt(point));
             _previousClick = dragged ? null : press;
             if (dragged || press.Repeated) _ = InspectAsync(press, point, _revision);
             return;
@@ -56,7 +67,7 @@ public sealed class SelectionMonitor : IDisposable
         if (button == MouseInput.Button.Down && _candidate?.Frame.Contains(point) == true) return;
         Dismiss();
         if (button != MouseInput.Button.Down) return;
-        var window = MouseInput.ExternalWindowAt(point);
+        var window = WindowAt(point);
         if (window == 0) return;
         ExternalPressed?.Invoke();
         var repeated = previous?.Window == window &&
@@ -67,17 +78,28 @@ public sealed class SelectionMonitor : IDisposable
 
     private async Task InspectAsync(Press press, Point release, int revision)
     {
-        // Give the foreground control time to finish publishing its new range.
-        await Task.Delay(press.Repeated ? 150 : 40);
-        if (!IsCurrent(press, revision)) return;
-        var text = await SelectionReader.ReadAsync(press.Window, press.Origin);
-        if (text == null || !IsCurrent(press, revision)) return;
+        // After scrolling, the original coordinates may refer to a different control.
+        var anchor = press.Scrolled ? release : press.Origin;
+        var text = await Read(press.Window, anchor, press.Repeated ? 150 : 40,
+            () => IsCurrent(press.Window, revision));
+        if (text == null || !IsCurrent(press.Window, revision)) return;
 
         var scale = MouseInput.ScaleAt(release);
-        var frame = SelectionRules.Place(MouseInput.WorkAreaAt(release), release, scale);
-        if (frame.IsEmpty || !SelectionRules.Near(frame, MouseInput.Cursor, scale)) return;
         if (_getSettings != null && !ShouldShowIcon(text, _getSettings())) return;
-        _candidate = new Candidate(press, text, frame, scale);
+        var area = MouseInput.WorkAreaAt(release);
+        var frame = SelectionRules.Place(area, release, scale);
+        if (frame.IsEmpty) return;
+        var cursor = Cursor();
+        if (!SelectionRules.Near(frame, cursor, scale))
+        {
+            Debug.WriteLine("Selection icon skipped: pointer moved away");
+            return;
+        }
+        // A retry may finish after the pointer has reached the intended badge.
+        // Keep it visible without generating a MouseEnter on show.
+        if (frame.Contains(cursor)) frame = SelectionRules.Place(area, cursor, scale);
+        if (frame.IsEmpty) return;
+        _candidate = new Candidate(press.Window, anchor, text, frame, scale, Environment.TickCount64);
         _icon ??= new SelectionIcon(() => _ = ActivateAsync());
         _watch.Start();
         _icon.ShowAt(frame);
@@ -101,32 +123,34 @@ public sealed class SelectionMonitor : IDisposable
         return source == "zh-CN" ? !settings.ExcludeChinese : !settings.ExcludeEnglish;
     }
 
-    private bool IsCurrent(Press press, int revision) =>
-        !_disposed && _revision == revision && MouseInput.Foreground == press.Window;
+    private bool IsCurrent(nint window, int revision) =>
+        !_disposed && _revision == revision && Foreground() == window;
 
     private async Task ActivateAsync()
     {
         if (_candidate is not { } target) return;
         Dismiss();
         var revision = _revision;
-        if (!IsCurrent(target.Press, revision)) return;
+        if (!IsCurrent(target.Window, revision)) return;
         // The selection can change without a mouse event, e.g. after typing.
         // Only release the exact text the user just chose, and only once.
-        var current = await SelectionReader.ReadAsync(target.Press.Window, target.Press.Origin);
-        if (current == target.Text && IsCurrent(target.Press, revision)) _onQuery(current);
+        var current = await Read(target.Window, target.Anchor, 0,
+            () => IsCurrent(target.Window, revision));
+        if (current == target.Text && IsCurrent(target.Window, revision)) _onQuery(current);
     }
 
     private void CheckIcon(object? sender, EventArgs args)
     {
-        if (_candidate is not { } target || MouseInput.Foreground != target.Press.Window ||
-            !SelectionRules.Near(target.Frame, MouseInput.Cursor, target.Scale) ||
-            Environment.TickCount64 - target.Press.Time > 15000)
+        if (_candidate is not { } target || Foreground() != target.Window ||
+            !SelectionRules.Near(target.Frame, Cursor(), target.Scale) ||
+            Environment.TickCount64 - target.ShownAt > 15000)
             Dismiss();
     }
 
     internal void Dismiss()
     {
         _revision++;
+        _press = null;
         _candidate = null;
         _watch.Stop();
         if (_icon?.IsVisible == true) _icon.Hide();

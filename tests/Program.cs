@@ -33,6 +33,7 @@ internal static class Program
         SelectionChecks.Run();
         Console.WriteLine("Layout and selection checks passed");
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        SelectionReaderChecks.Run();
         IconChecks.Run();
         RegionCaptureChecks.Run();
         CaptureSessionChecks.Run();
@@ -46,6 +47,7 @@ internal static class Program
         bool live = Array.IndexOf(args, "--online") >= 0;
         if (live || Array.IndexOf(args, "--window") >= 0)
         {
+            SelectionReaderChecks.Hover();
             WindowChecks.Run(live);
             ExpansionChecks.Run();
         }

@@ -10,7 +10,7 @@ namespace Easydict.Selection;
 /// <summary>Receive mouse button notifications without intercepting or delaying other applications' input.</summary>
 internal sealed class MouseInput : IDisposable
 {
-    internal enum Button { Down, Up, OtherDown, Dismiss }
+    internal enum Button { Down, Up, Wheel, OtherDown, Dismiss }
 
     // Windows allows only one raw mouse target per process. Both subscribers
     // live on the application dispatcher, and the last one releases the HWND.
@@ -65,6 +65,7 @@ internal sealed class MouseInput : IDisposable
         var notify = Buttons;
         if (_sink == null || notify == null) return;
         const int pressMask = 0x0001 | 0x0004 | 0x0010 | 0x0040 | 0x0100; // left, right, middle, X1, X2
+        const int wheelMask = 0x0400 | 0x0800; // vertical and horizontal
         // Raw input reports the physical button even for left-handed users.
         var swapped = GetSystemMetrics(23) != 0;
         var down = swapped ? 4 : 1;
@@ -72,9 +73,11 @@ internal sealed class MouseInput : IDisposable
         _sink.Dispatcher.InvokeAsync(() =>
         {
             if ((buttons & down) != 0) notify(Button.Down, point, time);
+            // A single packet can include the last scroll tick and the release.
+            if ((buttons & wheelMask) != 0) notify(Button.Wheel, point, time);
             if ((buttons & up) != 0) notify(Button.Up, point, time);
             if ((buttons & pressMask & ~down) != 0) notify(Button.OtherDown, point, time);
-            else if ((buttons & ~(down | up)) != 0) notify(Button.Dismiss, point, time);
+            else if ((buttons & ~(down | up | wheelMask)) != 0) notify(Button.Dismiss, point, time);
         }, DispatcherPriority.Input);
     }
 
@@ -84,10 +87,12 @@ internal sealed class MouseInput : IDisposable
 
     internal static nint ExternalWindowAt(Point point)
     {
-        var root = GetAncestor(WindowFromPoint(new PixelPoint(point)), 2); // GA_ROOT
+        var root = RootWindow(WindowFromPoint(new PixelPoint(point)));
         GetWindowThreadProcessId(root, out var pid);
         return pid == 0 || pid == Environment.ProcessId ? 0 : root;
     }
+
+    internal static nint RootWindow(nint window) => GetAncestor(window, 2); // GA_ROOT
 
     internal static double ScaleAt(Point point) =>
         GetDpiForMonitor(MonitorFromPoint(new PixelPoint(point), 2), 0, out var dpi, out _) == 0 ? dpi / 96.0 : 1;
