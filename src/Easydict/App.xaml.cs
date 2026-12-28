@@ -10,6 +10,7 @@ using Easydict.Platform;
 using Easydict.Preferences;
 using Easydict.Selection;
 using Easydict.UI;
+using Easydict.Updates;
 using Forms = System.Windows.Forms;
 
 namespace Easydict;
@@ -22,6 +23,7 @@ public partial class App : Application
     private SelectionMonitor? _selection;
     private QueryWindow _panel = null!;
     private readonly Speech _speech = new();
+    private readonly AppUpdater _updates = new();
     private Forms.NotifyIcon? _tray;
     private string? _trayResource;
     private TrayMenu? _menu;
@@ -70,6 +72,12 @@ public partial class App : Application
         };
         _hotkeys = new GlobalHotkeys(OnShortcut);
         SetUpTray();
+        _updates.NewVersion += version =>
+        {
+            if (_dialog == null)
+                _tray?.ShowBalloonTip(5000, "Easydict", $"发现新版本 {version}，请在托盘菜单中选择「检查更新」", Forms.ToolTipIcon.Info);
+        };
+        _updates.SetAutomatic(!_settingsDamaged && _settings.AutoCheckUpdates);
         if (_settingsDamaged) Notify("设置读取失败，请重新选择翻译服务");
         _hotkeys.Register(_settings, Notify);
         try { SetSelection(_settings.SelectionEnabled); }
@@ -120,12 +128,8 @@ public partial class App : Application
             _menu = new TrayMenu(_selection != null, (_hotkeys.Registered(Shortcut.Input), OpenInput),
                 TranslateClipboard, ToggleSelection,
                 (_hotkeys.Registered(Shortcut.Screenshot), () => CaptureText(false)),
-                (_hotkeys.Registered(Shortcut.SilentOcr), () => CaptureText(true)), OpenSettings, () =>
-                {
-                    _panel.Exiting = true;
-                    _capture.Cancel();
-                    Shutdown();
-                });
+                (_hotkeys.Registered(Shortcut.SilentOcr), () => CaptureText(true)), OpenSettings,
+                () => OpenSettings(checkUpdates: true), ExitApplication, _updates.AvailableVersion);
             _menu.Closed += (_, _) => _menu = null;
             _menu.ShowAtCursor();
         };
@@ -240,22 +244,33 @@ public partial class App : Application
         else _panel.Open();
     }
 
-    private void OpenSettings()
+    private void ExitApplication()
+    {
+        _panel.Exiting = true;
+        _capture.Cancel();
+        Shutdown();
+    }
+
+    private void OpenSettings() => OpenSettings(checkUpdates: false);
+
+    private void OpenSettings(bool checkUpdates)
     {
         if (_dialog != null) { _dialog.Activate(); return; }
         _capture.Cancel();
         _panel.DialogOpen = true;
         try
         {
-            _dialog = new SettingsWindow(_settings, SaveSettings);
+            _dialog = new SettingsWindow(_settings, SaveSettings, _updates);
+            if (checkUpdates) _dialog.Loaded += (_, _) => _dialog.CheckUpdates();
             if (_panel.IsVisible) _dialog.Owner = _panel;
             _dialog.ShowDialog();
+            if (_dialog.RestartRequested) ExitApplication();
         }
         finally
         {
             _panel.DialogOpen = false;
             _dialog = null;
-            if (_panel.IsVisible) { _panel.Activate(); _panel.Surface.Editor.Focus(); }
+            if (!_panel.Exiting && _panel.IsVisible) { _panel.Activate(); _panel.Surface.Editor.Focus(); }
         }
     }
 
@@ -284,6 +299,7 @@ public partial class App : Application
         if (!next.AutoCopyFirst) _panel.DisableAutoCopy();
         _settingsDamaged = false;
         _settings = next;
+        _updates.SetAutomatic(next.AutoCheckUpdates);
         Theme.Apply(next.Theme);
         Theme.SetFontSize(next.FontSizeIndex);
         _panel.FitHeight(false);
@@ -292,6 +308,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.UserPreferenceChanged -= PreferenceChanged;
+        _updates.Dispose();
         _selection?.Dispose();
         _capture?.Cancel();
         _hotkeys?.Dispose();

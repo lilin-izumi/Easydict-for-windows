@@ -49,6 +49,15 @@ Windows 10 2004（Build 19041）或更高版本，x64 架构。构建与运行�
 
 文字识别依赖 Windows 的英语或简体中文 OCR 语言包，朗读依赖相应的系统语音包。
 
+## 下载与更新
+
+在 [GitHub Releases](https://github.com/lilin-izumi/Easydict-for-windows/releases) 选择一个 Windows x64 下载入口。
+
+- **安装器**（`*-Setup.exe`）为当前用户安装并创建快捷方式。
+- **便携版**（`*-Portable.zip`）请完整解压到可写目录，运行根目录的 `Easydict-for-windows.exe`。保留 `current`、`Update.exe` 和 `.portable`。
+
+两种版本都能在托盘菜单中选择「检查更新」，或在「设置 → 通用」点「立即检查」。发现新版后可查看更新说明，点「下载更新」后再点「安装并重启」。`.nupkg` 和 `releases.win.json` 供应用使用，无需手动下载。
+
 ## 使用方式
 
 | 功能 | 操作 |
@@ -95,6 +104,7 @@ Windows 10 2004（Build 19041）或更高版本，x64 架构。构建与运行�
 
 ## 隐私与数据安全
 
+- 安装器和便携版默认每天向 GitHub 检查一次正式版更新，可在「设置 → 通用」关闭「自动检查应用更新」。检查时不发送查询内容、选区、截图、设置或 API Key。仅在用户确认后下载更新包。
 - Windows OCR 在本机识别文字。截图仅在内存中处理，不保存、不上传。静默 OCR 不调用翻译服务。
 - 选区读取和语言识别均在本地完成。手动或自动触发查询时，应用将查询文本发送至已启用的翻译服务。切换语向或重试会重新提交文本。
 - 粘贴后自动查询、自动复制首条译文和自动复制 OCR 原文默认关闭。启用「粘贴后自动查询」时，应用会提交输入框的全部内容。
@@ -110,8 +120,10 @@ dotnet run -c Release --project tests
 dotnet run -c Release --project src/Easydict
 ```
 
-运行 `./publish.ps1` 可在本地生成 x64 便携包。更多测试选项和上游源码对照见[移植记录](./docs/port.md)。
+运行 `./publish.ps1` 在本地生成安装器、便携版和更新文件。脚本会还原项目固定版本的 Velopack 命令行工具。打包和发布步骤、更多测试选项及上游源码对照见[移植记录](./docs/port.md)。
 
 ## 致谢与许可
 
 感谢 [tisfeng/Easydict](https://github.com/tisfeng/Easydict) 及所有贡献者。应用图标和服务图标沿用原项目资源，界面配图由 Windows 版使用示例数据渲染。本项目遵循 [GPL-3.0](./LICENSE) 协议。
+
+安装与更新使用 [Velopack](https://github.com/velopack/velopack)，遵循 [MIT 许可](./docs/Velopack-LICENSE.txt)。

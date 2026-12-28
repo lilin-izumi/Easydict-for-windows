@@ -49,6 +49,15 @@ Windows 10 version 2004 (build 19041) or later on an x64 PC. See [Build from sou
 
 Text recognition uses the English or Simplified Chinese OCR language pack for Windows. Text-to-speech uses the corresponding Windows voices. The app interface is in Simplified Chinese.
 
+## Downloads and updates
+
+Choose one Windows x64 download on [GitHub Releases](https://github.com/lilin-izumi/Easydict-for-windows/releases).
+
+- **Installer** (`*-Setup.exe`) installs the app for the current user and creates shortcuts.
+- **Portable ZIP** (`*-Portable.zip`) extracts to a writable folder. Extract the entire archive and run `Easydict-for-windows.exe` from its root. Keep `current`, `Update.exe`, and `.portable` together.
+
+In either edition, select 检查更新 in the tray menu or 立即检查 under Settings → General (设置 → 通用). Review the release notes, select 下载更新 to download, then select 安装并重启 to install and restart. The app handles the `.nupkg` and `releases.win.json` files automatically.
+
 ## Usage
 
 | Action | Instructions |
@@ -95,6 +104,7 @@ Manage translation services and the DeepSeek model under Settings → Services (
 
 ## Privacy and data security
 
+- By default, both packaged editions check GitHub for stable releases once a day. Turn off 自动检查应用更新 under Settings → General to disable these checks. Update requests exclude query text, selections, screenshots, settings, and API keys. Downloads require your confirmation.
 - Windows OCR recognizes text locally. The app processes screenshots in memory and never saves or uploads them. Silent OCR does not contact translation services.
 - The app reads selections and detects languages locally. Manual and automatic queries send text to the enabled translation services. Swapping languages or retrying sends the text again.
 - Translation on paste, automatic copying of the first translation, and automatic copying of OCR text are off by default. Translation on paste submits the entire contents of the editor.
@@ -110,8 +120,10 @@ dotnet run -c Release --project tests
 dotnet run -c Release --project src/Easydict
 ```
 
-Run `./publish.ps1` to build a portable x64 ZIP locally. See the [porting notes](./docs/port.md) (in Chinese) for more test options and links to the upstream implementation.
+Run `./publish.ps1` to restore the pinned Velopack CLI and build the installer, portable ZIP, and update files locally. See the [porting notes](./docs/port.md) (in Chinese) for packaging instructions, test options, and links to the upstream implementation.
 
 ## Acknowledgments and license
 
 Thanks to [tisfeng/Easydict](https://github.com/tisfeng/Easydict) and all its contributors. The app and service icons come from the original project. The Windows app rendered the previews with sample data. This port uses the [GPL-3.0 license](./LICENSE).
+
+Installation and updates use [Velopack](https://github.com/velopack/velopack) under the [MIT license](./docs/Velopack-LICENSE.txt).

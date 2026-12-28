@@ -14,7 +14,7 @@ public static class SettingsChecks
         try
         {
             var defaults = Settings.LoadFrom(path);
-            if (defaults != new Settings() || File.Exists(path))
+            if (defaults != new Settings() || File.Exists(path) || !defaults.AutoCheckUpdates)
                 throw new InvalidOperationException("Missing file did not return clean defaults.");
             if (defaults.MinSelectionLength != 1 || defaults.ExcludeChinese || defaults.ExcludeEnglish ||
                 defaults.FontSizeIndex != 0 || defaults.AutoCopyFirst || defaults.AutoQueryPastedText)
@@ -41,7 +41,7 @@ public static class SettingsChecks
                 SelectionEnabled = false, Theme = "Dark", PanelWidth = 512.5,
                 MinSelectionLength = 17, ExcludeChinese = true, ExcludeEnglish = true,
                 FontSizeIndex = 3, AutoCopyFirst = true, AutoQueryPastedText = true,
-                StartAtLogin = true, FollowMouse = true, YoudaoEnabled = false
+                StartAtLogin = true, FollowMouse = true, YoudaoEnabled = false, AutoCheckUpdates = false
             };
             // Only persist to the isolated file. Do not call ApplyStartup here.
             settings.SaveTo(path);

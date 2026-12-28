@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -7,6 +8,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using Easydict.UI;
+using Easydict.Updates;
 using Screen = System.Windows.Forms.Screen;
 
 namespace Easydict.Preferences;
@@ -16,12 +18,21 @@ public partial class SettingsWindow : Window
 {
     private readonly Settings _current;
     private readonly Action<Settings> _save;
+    private readonly AppUpdater _updates;
+    internal bool RestartRequested { get; private set; }
 
-    public SettingsWindow(Settings current, Action<Settings> save)
+    internal SettingsWindow(Settings current, Action<Settings> save, AppUpdater updates)
     {
         InitializeComponent();
         _current = current;
         _save = save;
+        _updates = updates;
+        AutoUpdates.IsChecked = current.AutoCheckUpdates;
+        if (!updates.IsInstalled) AutoUpdates.Content = "自动检查应用更新（仅安装版和便携版）";
+        LocalVersion.Text = $"当前版本 {_updates.VersionText}";
+        _updates.Changed += ShowUpdateState;
+        Closed += (_, _) => _updates.Changed -= ShowUpdateState;
+        ShowUpdateState();
         Hotkey.Text = current.Hotkey;
         ScreenshotKey.Text = current.ScreenshotHotkey;
         OcrKey.Text = current.OcrHotkey;
@@ -48,6 +59,70 @@ public partial class SettingsWindow : Window
         SystemTheme.Checked += PreviewAppearance;
         Light.Checked += PreviewAppearance;
         Dark.Checked += PreviewAppearance;
+    }
+
+    internal void CheckUpdates()
+    {
+        UpdateAction.BringIntoView();
+        _ = _updates.CheckAsync();
+    }
+
+    private void ShowUpdateState()
+    {
+        string? version = _updates.AvailableVersion;
+        var state = _updates.State;
+        (UpdateStatus.Text, UpdateAction.Content) = state switch
+        {
+            UpdateState.Checking => ("正在检查更新…", "立即检查"),
+            UpdateState.Current => ("已是最新版本", "立即检查"),
+            UpdateState.CheckFailed => (_updates.CheckError, "重试"),
+            UpdateState.Available => ($"发现新版本 {version}", _updates.IsInstalled ? "下载更新" : "前往下载"),
+            UpdateState.Downloading => ($"正在下载更新  {_updates.Percent}%", "取消下载"),
+            UpdateState.DownloadFailed => ("下载或验证失败", "重新下载"),
+            UpdateState.Ready => ($"已下载 {version}", "安装并重启"),
+            _ => ("检查更新", "立即检查")
+        };
+        UpdateAction.IsEnabled = state != UpdateState.Checking;
+        UpdateAction.ToolTip = state == UpdateState.Ready ? "保存设置，安装更新并重启 Easydict" : null;
+        ReleasePage.Content = state == UpdateState.CheckFailed ? "发布页" : "更新说明";
+        ReleasePage.Visibility = state is UpdateState.CheckFailed or UpdateState.DownloadFailed ||
+            (_updates.IsInstalled && state is UpdateState.Available or UpdateState.Ready)
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ViewRelease(object sender, RoutedEventArgs e)
+    {
+        string url = ReleaseSource.Releases;
+        if (_updates.State != UpdateState.CheckFailed && _updates.AvailableVersion is { } version)
+            url += "/tag/v" + version;
+        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch { Error.Text = "无法打开 GitHub 发布页"; }
+    }
+
+    private void RunUpdateAction(object sender, RoutedEventArgs e)
+    {
+        Error.Text = "";
+        switch (_updates.State)
+        {
+            case UpdateState.Available:
+            case UpdateState.DownloadFailed:
+                if (_updates.IsInstalled) _ = _updates.DownloadAsync();
+                else ViewRelease(sender, e);
+                break;
+            case UpdateState.Downloading:
+                _updates.CancelDownload();
+                break;
+            case UpdateState.Ready:
+                if (!TrySave()) return;
+                try { _updates.InstallOnExit(); }
+                catch { Error.Text = "无法启动更新程序，请从发布页下载"; return; }
+                RestartRequested = true;
+                DialogResult = true;
+                break;
+            default:
+                CheckUpdates();
+                break;
+        }
     }
 
     // Only the three intermediate sizes need dots. The thumb marks the current size.
@@ -154,12 +229,17 @@ public partial class SettingsWindow : Window
 
     private void Save(object sender, RoutedEventArgs e)
     {
+        if (TrySave()) DialogResult = true;
+    }
+
+    private bool TrySave()
+    {
         string apiKey = Secret.Password.Trim();
         if (Youdao.IsChecked != true && apiKey.Length == 0)
         {
             Tabs.SelectedIndex = 1;
             Error.Text = "请至少启用一项服务";
-            return;
+            return false;
         }
 
         try
@@ -181,6 +261,7 @@ public partial class SettingsWindow : Window
                 FollowMouse = AtCursor.IsChecked == true,
                 Theme = Appearance,
                 StartAtLogin = Startup.IsChecked == true,
+                AutoCheckUpdates = AutoUpdates.IsChecked == true,
                 YoudaoEnabled = Youdao.IsChecked == true,
                 ApiKey = apiKey,
                 Model = string.IsNullOrWhiteSpace(Model.Text) ? new Settings().Model : Model.Text.Trim()
@@ -189,8 +270,8 @@ public partial class SettingsWindow : Window
         catch (InvalidOperationException exception)
         {
             Error.Text = exception.Message;
-            return;
+            return false;
         }
-        DialogResult = true;
+        return true;
     }
 }

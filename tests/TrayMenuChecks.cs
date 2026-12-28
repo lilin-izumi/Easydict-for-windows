@@ -18,7 +18,7 @@ internal static class TrayMenuChecks
         foreach (var theme in new[] { "Light", "Dark" })
         {
             Theme.Apply(theme);
-            for (int index = 0; index < 7; index++)
+            for (int index = 0; index < 8; index++)
             {
                 bool enabled = index % 2 == 0;
                 string shortcut = enabled ? "Alt+A" : "Ctrl+Alt+Shift+F24";
@@ -31,15 +31,17 @@ internal static class TrayMenuChecks
                 };
                 string ocr = enabled ? "Alt+Shift+S" : "Ctrl+Alt+Shift+F20";
                 var menu = new TrayMenu(enabled, (shortcut, Record(0)), Record(1), Record(2),
-                    ("Alt+S", Record(3)), (ocr, Record(4)), Record(5), Record(6));
+                    ("Alt+S", Record(3)), (ocr, Record(4)), Record(5), Record(6), Record(7),
+                    enabled ? null : "0.10.0");
                 menu.Closed += (_, _) => closed = true;
                 var root = menu.Root;
                 root.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                 root.Arrange(new Rect(new Point(), root.DesiredSize));
                 root.UpdateLayout();
                 var items = menu.Rows.Children.OfType<ButtonBase>().ToArray();
-                if (items.Length != 7 || menu.WindowStyle != WindowStyle.None || menu.ShowInTaskbar ||
-                    menu.Card.ActualWidth is < 220 or > 300 || menu.Card.ActualHeight is < 242 or > 278)
+                if (items.Length != 8 || menu.WindowStyle != WindowStyle.None || menu.ShowInTaskbar ||
+                    menu.Card.ActualWidth is < 220 or > 300 || menu.Card.ActualHeight is < 272 or > 308 ||
+                    menu.Updates.Content.ToString() != (enabled ? "检查更新" : "检查更新   v0.10.0"))
                     throw new Exception("Unexpected tray menu layout");
                 var check = (Path)menu.Selection.Template.FindName("Check", menu.Selection);
                 if ((check.Visibility == Visibility.Visible) != enabled ||
@@ -70,7 +72,7 @@ internal static class TrayMenuChecks
         TrayMenu Open(bool selection)
         {
             var menu = new TrayMenu(selection, ("Alt+A", RunCommand), RunCommand, RunCommand,
-                ("Alt+S", RunCommand), ("Alt+Shift+S", RunCommand), RunCommand, RunCommand) { Opacity = 0 };
+                ("Alt+S", RunCommand), ("Alt+Shift+S", RunCommand), RunCommand, RunCommand, RunCommand) { Opacity = 0 };
             menu.ShowAtCursor();
             Flush();
             if (!menu.IsVisible || !menu.IsActive) throw new Exception("Tray menu failed to open");

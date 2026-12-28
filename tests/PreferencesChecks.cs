@@ -6,19 +6,24 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using Easydict.Preferences;
 using Easydict.UI;
+using Easydict.Updates;
+using Velopack.Locators;
 
 namespace Easydict.Tests;
 
 internal static class PreferencesChecks
 {
     private static readonly string[] Names = ["General", "Services", "Translation", "Selection", "Screenshot"];
+    private static AppUpdater PreviewUpdates() =>
+        new(locator: new TestVelopackLocator(ReleaseSource.PackageId, "0.3.5", "unused"));
 
     internal static void Run(bool render)
     {
+        using var updates = PreviewUpdates();
         foreach (string theme in new[] { "Light", "Dark" })
         {
             Theme.Apply(theme);
-            var dialog = new SettingsWindow(new Settings { Theme = theme }, _ => throw new Exception("Unexpected write"));
+            var dialog = new SettingsWindow(new Settings { Theme = theme }, _ => throw new Exception("Unexpected write"), updates);
             var root = dialog.Root;
             void Layout(double width, double height)
             {
@@ -104,14 +109,16 @@ internal static class PreferencesChecks
 
     public static void ShowDialog()
     {
+        using var updates = PreviewUpdates();
         var original = new Settings { ApiKey = Guid.NewGuid().ToString("N"), Hotkey = "Alt+G",
             StartAtLogin = true, FollowMouse = true, PanelWidth = 511, Theme = "Dark" };
         Settings? saved = null;
-        var dialog = new SettingsWindow(original, settings => saved = settings)
+        var dialog = new SettingsWindow(original, settings => saved = settings, updates)
             { Opacity = 0, ShowActivated = false };
         dialog.Loaded += (_, _) => dialog.Dispatcher.InvokeAsync(() =>
         {
             CheckFontStops(dialog);
+            dialog.AutoUpdates.IsChecked = false;
             dialog.Scale.Value = 4;
             dialog.Tabs.SelectedIndex = 1;
             dialog.Youdao.IsChecked = false;
@@ -129,11 +136,11 @@ internal static class PreferencesChecks
             dialog.Done.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (dialog.IsVisible) dialog.Close();
         }, DispatcherPriority.Loaded);
-        var expected = original with { FontSizeIndex = 4, YoudaoEnabled = false, AutoQueryPastedText = true,
+        var expected = original with { FontSizeIndex = 4, YoudaoEnabled = false, AutoQueryPastedText = true, AutoCheckUpdates = false,
             AutoCopyFirst = true, ExcludeEnglish = true, MinSelectionLength = 15, ScreenshotHotkey = "Alt+E",
             OcrHotkey = "", AutoQueryOcrText = false, AutoCopyOcrText = true };
         if (dialog.ShowDialog() != true || saved != expected) throw new Exception("Preferences did not round-trip");
-        var cancel = new SettingsWindow(original, _ => throw new Exception("Cancel wrote changes"))
+        var cancel = new SettingsWindow(original, _ => throw new Exception("Cancel wrote changes"), updates)
             { Opacity = 0, ShowActivated = false };
         cancel.Loaded += (_, _) => cancel.Dispatcher.InvokeAsync(() => { cancel.AutoPaste.IsChecked = true; cancel.Close(); });
         if (cancel.ShowDialog() == true) throw new Exception("Cancel unexpectedly accepted changes");

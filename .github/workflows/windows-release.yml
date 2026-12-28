@@ -1,0 +1,149 @@
+name: Windows Release 草稿
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release-draft
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: 构建并验证 Windows x64
+    runs-on: windows-2025
+    timeout-minutes: 20
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: 确认发布分支
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -ne 'refs/heads/main') { throw '请选择 main 分支运行。' }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: 读取项目版本
+        id: version
+        shell: pwsh
+        run: |
+          $project = [xml](Get-Content -LiteralPath src/Easydict/Easydict.csproj -Raw)
+          $version = $project.Project.PropertyGroup.Version
+          if ($version -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z') {
+            throw '项目版本号应为三段数字，例如 0.3.5。'
+          }
+          "tag=v$version" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: 构建、离线测试与界面检查
+        shell: pwsh
+        run: |
+          dotnet build -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet run -c Release --no-build --project tests -- --render
+
+      - name: 确定上一个正式版
+        id: previous
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $previous = ./scripts/Get-LatestReleaseTag.ps1 -Repository $env:GITHUB_REPOSITORY
+          "tag=$previous" >> $env:GITHUB_OUTPUT
+
+      - name: 生成更新说明和 Velopack 附件
+        shell: pwsh
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          PREVIOUS_TAG: ${{ steps.previous.outputs.tag }}
+        run: |
+          ./publish.ps1 -PreviousTag $env:PREVIOUS_TAG
+          $notes = "docs/releases/$env:TAG.md"
+          if (Test-Path -LiteralPath $notes -PathType Leaf) {
+            "更新说明取自 [$notes](https://github.com/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_SHA/$notes)。" >> $env:GITHUB_STEP_SUMMARY
+          } elseif ($env:PREVIOUS_TAG) {
+            "未找到 $notes，已从 $env:PREVIOUS_TAG 之后的提交整理说明。" >> $env:GITHUB_STEP_SUMMARY
+          } else {
+            "首次发布且没有 $notes，草稿只含下载链接。" >> $env:GITHUB_STEP_SUMMARY
+          }
+          dotnet run -c Release --no-build --project tests -- --release "artifacts/$env:TAG/release"
+
+      - name: 仅传递四个附件和说明
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-${{ steps.version.outputs.tag }}
+          path: |
+            artifacts/${{ steps.version.outputs.tag }}/release/*-Setup.exe
+            artifacts/${{ steps.version.outputs.tag }}/release/*-Portable.zip
+            artifacts/${{ steps.version.outputs.tag }}/release/*-full.nupkg
+            artifacts/${{ steps.version.outputs.tag }}/release/releases.win.json
+            artifacts/${{ steps.version.outputs.tag }}/release.md
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  draft:
+    name: 创建并核对 GitHub Release 草稿
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-${{ needs.build.outputs.tag }}
+
+      - name: 上传附件并保留草稿
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $repo = $env:GITHUB_REPOSITORY
+          $tag = $env:TAG
+          $version = [version]$tag.Substring(1)
+          $refs = @(gh api "repos/$repo/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if ($refs -contains "refs/tags/$tag") { throw "标签 $tag 已存在，请核对版本号。" }
+          $releases = gh api "repos/$repo/releases?per_page=100" --paginate --jq '.[] | {tag_name,draft,prerelease}'
+          foreach ($line in $releases) {
+            $item = $line | ConvertFrom-Json
+            if ($item.tag_name -eq $tag) { throw "$tag 已有草稿或发布记录，未覆盖。" }
+            if (!$item.draft -and !$item.prerelease -and $item.tag_name -match '^v(\d+\.\d+\.\d+)$' -and
+                [version]$Matches[1] -ge $version) { throw "版本必须高于已发布的 $($item.tag_name)。" }
+          }
+
+          $files = @(Get-ChildItem -LiteralPath release -File)
+          $index = Get-Content -LiteralPath release/releases.win.json -Raw | ConvertFrom-Json
+          if ($files.Count -ne 4 -or $index.Assets.Count -ne 1 -or "v$($index.Assets[0].Version)" -cne $tag) {
+            throw '附件数量或更新版本不匹配。'
+          }
+          $paths = $files.FullName
+          gh release create $tag --repo $repo --draft --target $env:GITHUB_SHA `
+            --title "Easydict for Windows $tag" --notes-file release.md @paths
+
+          $draft = gh release view $tag --repo $repo --json isDraft,tagName,targetCommitish,url,body,assets | ConvertFrom-Json
+          if (!$draft.isDraft -or $draft.tagName -cne $tag -or $draft.targetCommitish -ne $env:GITHUB_SHA -or $draft.assets.Count -ne 4) {
+            throw '请核对草稿状态、对应提交和附件数量。'
+          }
+          $expected = (Get-Content -LiteralPath release.md -Raw -Encoding utf8).ReplaceLineEndings("`n") -replace '\n\z', ''
+          $actual = ([string]$draft.body).ReplaceLineEndings("`n") -replace '\n\z', ''
+          if (!$expected -or !$expected.Equals($actual)) { throw '草稿正文与打包时的说明不一致，请勿发布。' }
+          foreach ($file in $files) {
+            $asset = $draft.assets | Where-Object name -CEQ $file.Name
+            $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+            if ($asset.state -ne 'uploaded' -or $asset.size -ne $file.Length -or $asset.digest -ne "sha256:$hash") {
+              throw "草稿附件校验失败，请勿发布。$($file.Name)"
+            }
+          }
+          "[查看 $tag 草稿]($($draft.url)) · 已核对正文和四个附件。请审阅后以 Latest 正式发布。" >> $env:GITHUB_STEP_SUMMARY

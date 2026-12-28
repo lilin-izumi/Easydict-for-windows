@@ -41,6 +41,7 @@ public sealed record Settings
     public int FontSizeIndex { get; init => field = Math.Clamp(value, 0, 4); }
     public bool FollowMouse { get; init; }
     public bool StartAtLogin { get; init; }
+    public bool AutoCheckUpdates { get; init; } = true;
     public double PanelWidth { get; init; } = 420;
     public bool YoudaoEnabled { get; init; } = true;
 
@@ -103,6 +104,17 @@ public sealed record Settings
         finally { File.Delete(temporary); }
     }
 
+    private static string StartupCommand =>
+        $"\"{Environment.ProcessPath ?? throw new InvalidOperationException("找不到应用路径")}\" --background";
+
+    internal static void RemoveOwnStartup()
+    {
+        // A portable copy can have registered its own path under the same name.
+        using var run = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+        if (string.Equals(run?.GetValue(AppName) as string, StartupCommand, StringComparison.OrdinalIgnoreCase))
+            run!.DeleteValue(AppName, throwOnMissingValue: false);
+    }
+
     public void ApplyStartup()
     {
         using var existing = Registry.CurrentUser.OpenSubKey(RunKey);
@@ -115,8 +127,7 @@ public sealed record Settings
             return;
         }
 
-        string executable = Environment.ProcessPath ?? throw new InvalidOperationException("找不到应用路径");
-        string command = $"\"{executable}\" --background";
+        string command = StartupCommand;
         if (previous as string == command) return;
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);
         key.SetValue(AppName, command, RegistryValueKind.String);

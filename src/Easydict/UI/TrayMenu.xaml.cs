@@ -16,20 +16,23 @@ internal sealed partial class TrayMenu : Window
     private MouseInput? _mouse;
 
     internal TrayMenu(bool selectionEnabled, (string Key, Action Run) input, Action paste, Action toggleSelection,
-        (string Key, Action Run) screenshot, (string Key, Action Run) silentOcr, Action settings, Action exit)
+        (string Key, Action Run) screenshot, (string Key, Action Run) silentOcr, Action settings,
+        Action checkUpdates, Action exit, string? availableVersion = null)
     {
         InitializeComponent();
         AutomationProperties.SetAcceleratorKey(Input, input.Key);
         AutomationProperties.SetAcceleratorKey(Screenshot, screenshot.Key);
         AutomationProperties.SetAcceleratorKey(SilentOcr, silentOcr.Key);
         Selection.IsChecked = selectionEnabled;
-        _items = [Input, Paste, Selection, Screenshot, SilentOcr, Preferences, Exit];
+        if (availableVersion != null) Updates.Content = $"检查更新   v{availableVersion}";
+        _items = [Input, Paste, Selection, Screenshot, SilentOcr, Preferences, Updates, Exit];
         Bind(Input, input.Run);
         Bind(Screenshot, screenshot.Run);
         Bind(SilentOcr, silentOcr.Run);
         Bind(Paste, paste);
         Bind(Selection, toggleSelection);
         Bind(Preferences, settings);
+        Bind(Updates, checkUpdates);
         Bind(Exit, exit);
 
         void Bind(ButtonBase item, Action run) => item.Click += (_, _) => { Close(); run(); };

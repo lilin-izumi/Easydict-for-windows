@@ -37,11 +37,10 @@
 
                 <TabControl x:Name="Tabs" SelectionChanged="PageChanged">
                     <TabItem Header="通用" Tag="M10 1.5 H14 L14.6 4 L15.8 4.5 L18 3.1 L20.9 6 L19.5 8.2 L20 9.4 L22.5 10 V14 L20 14.6 L19.5 15.8 L20.9 18 L18 20.9 L15.8 19.5 L14.6 20 L14 22.5 H10 L9.4 20 L8.2 19.5 L6 20.9 L3.1 18 L4.5 15.8 L4 14.6 L1.5 14 V10 L4 9.4 L4.5 8.2 L3.1 6 L6 3.1 L8.2 4.5 L9.4 4 Z M16 12 A4 4 0 1 1 8 12 A4 4 0 1 1 16 12 Z">
-                        <StackPanel>
-                            <TextBlock Style="{StaticResource Section}" Text="应用设置"/>
+                        <StackPanel Margin="0,-8,0,-8">
                             <Border Style="{StaticResource Group}">
                                 <StackPanel>
-                                    <DockPanel Style="{StaticResource Row}">
+                                    <DockPanel Style="{StaticResource Row}" MinHeight="38">
                                         <Border DockPanel.Dock="Right" Style="{StaticResource Segment}">
                                             <UniformGrid Rows="1">
                                                 <RadioButton x:Name="SystemTheme" Content="跟随系统"/>
@@ -68,21 +67,36 @@
                                         <TextBlock Text="支持在翻译窗口通过快捷键 Ctrl + / − 修改字体大小" Style="{StaticResource Note}"/>
                                     </StackPanel>
                                     <Separator/>
-                                    <CheckBox x:Name="Startup" Content="开机自启动"/>
+                                    <DockPanel Style="{StaticResource Row}" MinHeight="38">
+                                        <Border DockPanel.Dock="Right" Style="{StaticResource Segment}">
+                                            <UniformGrid Rows="1">
+                                                <RadioButton x:Name="AtRight" Content="屏幕右侧"/>
+                                                <RadioButton x:Name="AtCursor" Content="鼠标位置"/>
+                                            </UniformGrid>
+                                        </Border>
+                                        <TextBlock Text="侧悬浮窗口位置" VerticalAlignment="Center"/>
+                                    </DockPanel>
                                 </StackPanel>
                             </Border>
 
-                            <TextBlock Style="{StaticResource Section}" Text="查询窗口与显示" Margin="3,17,0,7"/>
-                            <Border Style="{StaticResource Group}">
-                                <DockPanel Style="{StaticResource Row}">
-                                    <Border DockPanel.Dock="Right" Style="{StaticResource Segment}">
-                                        <UniformGrid Rows="1">
-                                            <RadioButton x:Name="AtRight" Content="屏幕右侧"/>
-                                            <RadioButton x:Name="AtCursor" Content="鼠标位置"/>
-                                        </UniformGrid>
-                                    </Border>
-                                    <TextBlock Text="侧悬浮窗口位置" VerticalAlignment="Center"/>
-                                </DockPanel>
+                            <Border Style="{StaticResource Group}" Margin="0,12,0,0">
+                                <StackPanel>
+                                    <CheckBox x:Name="Startup" Content="开机自启动" MinHeight="36"/>
+                                    <Separator/>
+                                    <CheckBox x:Name="AutoUpdates" Content="自动检查应用更新" MinHeight="36"/>
+                                    <Separator/>
+                                    <DockPanel Style="{StaticResource Row}" MinHeight="46">
+                                        <Button x:Name="UpdateAction" DockPanel.Dock="Right" Width="92" Click="RunUpdateAction"
+                                                Background="{DynamicResource SegmentFill}" Margin="8,0,0,0"/>
+                                        <Button x:Name="ReleasePage" DockPanel.Dock="Right" Width="62" Click="ViewRelease"
+                                                Foreground="{DynamicResource Link}" Background="Transparent"/>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock x:Name="UpdateStatus" AutomationProperties.LiveSetting="Polite"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock x:Name="LocalVersion" Style="{StaticResource Note}" Margin="0,1,0,0"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </StackPanel>
                             </Border>
                         </StackPanel>
                     </TabItem>

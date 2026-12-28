@@ -1,0 +1,4 @@
+interface:
+  display_name: "Easydict for Windows 发版"
+  short_description: "从上次正式版梳理改动，撰写双语更新说明并核对 Windows 发布草稿"
+  default_prompt: "用 $release-easydict-windows 准备下一版，先给我看本地双语更新说明和打包结果。"

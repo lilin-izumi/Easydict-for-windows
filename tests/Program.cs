@@ -12,6 +12,7 @@ internal static class Program
         // sending keystrokes or accessing any other application's controls.
         if (Array.IndexOf(args, "--background") >= 0)
         {
+            Velopack.VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
             var desktop = new App();
             desktop.InitializeComponent();
             desktop.Startup += (_, _) => desktop.Dispatcher.InvokeAsync(() =>
@@ -37,6 +38,7 @@ internal static class Program
         CaptureSessionChecks.Run();
         LocalOcrChecks.Run(Array.IndexOf(args, "--ocr") >= 0);
         TrayMenuChecks.Run(Array.IndexOf(args, "--render") >= 0);
+        UpdateChecks.Run(args);
         ClipboardChecks.Run();
         PreferencesChecks.Run(Array.IndexOf(args, "--render") >= 0);
         SurfaceChecks.Run(Array.IndexOf(args, "--render") >= 0);
