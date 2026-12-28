@@ -93,7 +93,6 @@ public partial class SettingsWindow : Window
         UpdateServiceDetail();
 
         AutoUpdates.IsChecked = current.AutoCheckUpdates;
-        if (!updates.IsInstalled) AutoUpdates.Content = "自动检查应用更新（仅安装版和便携版）";
         LocalVersion.Text = $"当前版本 {_updates.VersionText}";
         _updates.Changed += ShowUpdateState;
         Deactivated += (_, _) => HideSecret();
