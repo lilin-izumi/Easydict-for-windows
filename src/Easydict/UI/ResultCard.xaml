@@ -23,8 +23,10 @@
                 </DockPanel>
             </Border>
             <StackPanel x:Name="Details" Visibility="Collapsed">
-                <TextBlock x:Name="Word" Margin="10,6,10,0" FontWeight="SemiBold" FontSize="23" TextWrapping="Wrap"/>
-                <TextBlock x:Name="Phonetic" Margin="10,3,10,0" FontSize="14" TextWrapping="Wrap" Foreground="{DynamicResource Faint}"/>
+                <TextBlock x:Name="Word" Margin="10,6,10,0" FontWeight="SemiBold"
+                           FontSize="{DynamicResource HeadwordFontSize}" TextWrapping="Wrap"/>
+                <TextBlock x:Name="Phonetic" Margin="10,3,10,0" FontSize="{DynamicResource PhoneticFontSize}"
+                           TextWrapping="Wrap" Foreground="{DynamicResource Faint}"/>
                 <TextBox x:Name="Body" Margin="8,6,8,3" Style="{StaticResource FlatText}"
                          IsReadOnly="True" IsUndoEnabled="False" IsReadOnlyCaretVisible="False"/>
                 <StackPanel x:Name="Tools" Height="30" Margin="6,0,0,2" Orientation="Horizontal">

@@ -21,9 +21,14 @@
                     <Border CornerRadius="8" Background="{DynamicResource Input}">
                         <StackPanel>
                             <Grid>
-                                <TextBlock x:Name="Placeholder" Text="输入内容，Enter 查询，Shift + Enter 换行"
-                                       Margin="11,8,10,0" TextWrapping="Wrap" FontSize="14" IsHitTestVisible="False"
-                                       Foreground="{DynamicResource Faint}"/>
+                                <WrapPanel x:Name="Placeholder" Margin="11,7,11,5" IsHitTestVisible="False"
+                                           TextElement.Foreground="{DynamicResource Faint}"
+                                           TextElement.FontSize="{DynamicResource QueryFontSize}"
+                                           TextBlock.LineHeight="{DynamicResource QueryLineHeight}"
+                                           TextBlock.LineStackingStrategy="BlockLineHeight">
+                                    <TextBlock Text="输入内容，Enter 查询，" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Shift + Enter 换行" TextWrapping="Wrap"/>
+                                </WrapPanel>
                                 <TextBox x:Name="Editor" MinHeight="65" MaxHeight="240" Padding="9,7,9,5"
                                      Style="{StaticResource FlatText}" VerticalScrollBarVisibility="Auto"
                                      AcceptsReturn="True" AcceptsTab="False" IsUndoEnabled="False" TextChanged="Edited"

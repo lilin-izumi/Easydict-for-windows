@@ -59,6 +59,8 @@
         <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
         <Setter Property="CaretBrush" Value="{DynamicResource Accent}"/>
         <Setter Property="FontSize" Value="{DynamicResource QueryFontSize}"/>
+        <Setter Property="TextBlock.LineHeight" Value="{DynamicResource QueryLineHeight}"/>
+        <Setter Property="TextBlock.LineStackingStrategy" Value="BlockLineHeight"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="TextWrapping" Value="Wrap"/>
         <Setter Property="Template">

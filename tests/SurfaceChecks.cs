@@ -45,6 +45,54 @@ internal static class SurfaceChecks
             Measure(view, 360);
             if (render) Capture(view, "Word-" + theme);
         }
+        CheckTextLayout();
+    }
+
+    private static void CheckTextLayout()
+    {
+        var view = new QuerySurface();
+        // Host the surface so application resource changes reach the existing controls.
+        var host = new Window { Content = view };
+        try
+        {
+            view.Editor.Text = "clear 清晰\nclear 清晰";
+            var card = new ResultCard("有道词典", "Youdao");
+            view.Cards.Children.Add(card);
+            card.Display("adj. 清晰的", "clear", "英 /klɪə/");
+            for (int step = 0; step <= 4; step++)
+            {
+                Theme.SetFontSize(step);
+                Measure(view, 360);
+                double scale = 1 + step * .1;
+                if (view.Editor.FontSize != 15 * scale || card.Body.FontSize != view.Editor.FontSize ||
+                    card.Word.FontSize != 24 * scale || card.Phonetic.FontSize != 13 * scale || card.Title.FontSize != 13)
+                    throw new Exception($"Unexpected query text sizes at step {step}");
+
+                var editor = view.Editor;
+                int second = editor.GetCharacterIndexFromLineIndex(1);
+                double pitch = editor.GetRectFromCharacterIndex(second).Y - editor.GetRectFromCharacterIndex(0).Y;
+                if (Math.Abs(pitch - 22 * scale) > 1 || Math.Abs(card.Body.ActualHeight - 22 * scale) > 1)
+                    throw new Exception($"Unexpected input or result line height at step {step}");
+            }
+
+            host.Content = null;
+            foreach (double dpi in new[] { 1.0, 1.25, 1.5, 2.0 })
+            {
+                VisualTreeHelper.SetRootDpi(view, new DpiScale(dpi, dpi));
+                view.Editor.Clear();
+                double empty = Measure(view, 360);
+                if (view.Placeholder.Children[1].TranslatePoint(new Point(), view.Placeholder).Y < 1)
+                    throw new Exception("Shortcut hint did not wrap at the largest text size");
+                view.Editor.Text = "i";
+                if (Math.Abs(Measure(view, 360) - empty) > 1)
+                    throw new Exception("First keystroke changed the height of the editor");
+            }
+        }
+        finally
+        {
+            host.Close();
+            Theme.SetFontSize(0);
+        }
     }
 
     private static double Measure(FrameworkElement view, double width)

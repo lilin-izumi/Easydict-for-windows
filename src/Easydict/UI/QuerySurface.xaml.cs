@@ -57,7 +57,8 @@ public partial class QuerySurface : UserControl
     private void UpdateEditorState()
     {
         bool empty = string.IsNullOrWhiteSpace(Editor.Text);
-        Placeholder.Visibility = Editor.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        // A two-line hint must not shrink the input area on the first keystroke.
+        Placeholder.Visibility = Editor.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
         Clear.Visibility = Editor.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         Read.IsEnabled = Copy.IsEnabled = !empty;
         Chip.Visibility = empty || _source != null ? Visibility.Collapsed : Visibility.Visible;

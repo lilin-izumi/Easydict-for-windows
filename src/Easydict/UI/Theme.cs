@@ -9,7 +9,12 @@ internal static class Theme
     // AppConfiguration.fontSizes uses five steps, from 100% to 140%.
     public static void SetFontSize(int index)
     {
-        Application.Current.Resources["QueryFontSize"] = 15.0 * (1 + index * .1);
+        var scale = 1 + index * .1;
+        var resources = Application.Current.Resources;
+        resources["QueryFontSize"] = 15 * scale;
+        resources["QueryLineHeight"] = 22 * scale;
+        resources["HeadwordFontSize"] = 24 * scale;
+        resources["PhoneticFontSize"] = 13 * scale;
     }
 
     // Easydict/View/Appearance/QueryColors.swift
