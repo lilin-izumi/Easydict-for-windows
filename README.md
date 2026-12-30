@@ -3,7 +3,7 @@
 </p>
 
 <h1 align="center">Easydict-for-windows</h1>
-<h4 align="center">在 Windows 上轻松查词和翻译</h4>
+<h4 align="center">在 Windows 上轻松查词翻译</h4>
 
 <p align="center">
   <a href="./LICENSE"><img src="./docs/images/license.svg" alt="GPL-3.0"></a>
